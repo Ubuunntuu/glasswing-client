@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.26 — 27 December 2026
+
+- Lower mouse delay with VSync. A frame now starts just before the screen refreshes instead of right after the last refresh, so it shows a newer mouse position. Measured on a 144 Hz screen: about 3 ms from reading the mouse to handing the frame to the screen, and about 14 ms with the new timing off, at the same frame rate.
+- The same without VSync when the graphics card is the slower part.
+- Faster start. The shaders are prepared side by side and the loading screen no longer waits longer than it has to. From the start to the world took 0.7 seconds instead of 1.8 on the same PC.
+- Toggle Sprint no longer waits for the disk when it saves its state.
+- Fixed: a Cindral window that opens in the background no longer takes the mouse.
+
 ## 0.9.25 — 26 December 2026
 
 - Higher frame rates in crowds. In an arena with 60 players in armor, Cindral drew about 1.6 times as many frames as 0.9.24 on the same PC.
