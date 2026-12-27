@@ -36,6 +36,8 @@ use std::time::Instant;
 
 use winit::window::Window;
 
+use super::next_frame::Request;
+
 /// The processor threads a machine needs for the submit thread to pay: the
 /// game, the network and the meshing have theirs already.
 const MIN_THREADS: usize = 6;
@@ -51,6 +53,8 @@ pub(crate) struct Job {
     pub frame: Option<wgpu::SurfaceTexture>,
     /// The window to notify just before the present (Wayland frame pacing).
     pub window: Option<Arc<Window>>,
+    /// The wait for the place of the next frame, started after the present.
+    pub next: Option<Request>,
 }
 
 /// How a job went: the timings frame pacing records.
@@ -142,6 +146,9 @@ fn run_job(queue: &wgpu::Queue, job: Job) -> Landing {
     }
     queue.present(frame);
     let done_at = Instant::now();
+    if let Some(next) = job.next {
+        next.start(submitted);
+    }
     Landing {
         submission,
         submit_us: micros(submitted - start),

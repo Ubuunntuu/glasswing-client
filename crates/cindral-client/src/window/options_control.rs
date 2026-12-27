@@ -97,10 +97,8 @@ impl App {
         if self.options == self.options_menu.saved {
             return;
         }
-        if let Some(path) = &self.options_menu.path {
-            if let Err(error) = self.options.save(path) {
-                tracing::warn!(path = %path.display(), %error, "could not save the options");
-            }
+        if let Some(file) = &mut self.options_menu.file {
+            file.save(&self.options);
         }
         self.options_menu.saved = self.options.clone();
     }

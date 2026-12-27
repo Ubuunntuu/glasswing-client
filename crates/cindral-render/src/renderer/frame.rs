@@ -245,15 +245,24 @@ impl Renderer {
     ) -> Result<(), RenderError> {
         cindral_core::profile_scope!("render_window");
         // The previous frame is presented before this one takes a texture.
+        let land_start = std::time::Instant::now();
         self.land();
         let acquire_start = std::time::Instant::now();
-        let frame = {
-            let surface = self
-                .surface
-                .as_ref()
-                .ok_or_else(|| RenderError::Surface("renderer has no surface".into()))?;
-            surface.get_current_texture()
+        let surface = self
+            .surface
+            .clone()
+            .ok_or_else(|| RenderError::Surface("renderer has no surface".into()))?;
+        let (frame, free_at) = match self.waiter.as_ref().and_then(|waiter| waiter.take()) {
+            Some(taken) => taken,
+            None => {
+                let frame = surface.get_current_texture();
+                (frame, std::time::Instant::now())
+            }
         };
+        // The place comes free when the screen takes the frame before.
+        if let Some(read) = self.look_in_flight.take() {
+            self.frame_pacing.record_look(free_at - read);
+        }
         let acquire_us = acquire_start
             .elapsed()
             .as_micros()
@@ -276,28 +285,38 @@ impl Renderer {
                 let encode_us = encode_start.elapsed().as_micros().min(u128::from(u32::MAX)) as u32;
                 self.resolve_gpu_timing(&mut encoder);
                 self.pending_present = Some(PendingPresent {
+                    land_us: (acquire_start - land_start).as_micros().min(1_000_000) as u32,
                     acquire_us,
                     encode_us,
                 });
+                self.look_in_flight = self.look_read.take();
                 let window = self.window.clone();
+                let next = self
+                    .waiter
+                    .as_ref()
+                    .filter(|_| self.early_wait && !suboptimal)
+                    .and_then(|waiter| waiter.ask(&surface));
                 if self.capture_requested && self.can_capture() {
                     // The copy must follow the frame's commands and precede its present.
                     self.queue.submit_later(Job {
                         encoder: Some(encoder),
                         frame: None,
                         window: None,
+                        next: None,
                     });
                     self.capture_frame(&frame.texture);
                     self.queue.submit_later(Job {
                         encoder: None,
                         frame: Some(frame),
                         window,
+                        next,
                     });
                 } else {
                     self.queue.submit_later(Job {
                         encoder: Some(encoder),
                         frame: Some(frame),
                         window,
+                        next,
                     });
                 }
                 if suboptimal {
@@ -351,6 +370,7 @@ impl Renderer {
             encoder: Some(encoder),
             frame: None,
             window: None,
+            next: None,
         });
         Ok(())
     }

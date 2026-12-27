@@ -17,7 +17,8 @@ use cindral_ui::{FontAtlas, Rect, Ui};
 
 use super::server_pack_control;
 use super::{
-    App, Assets, ChatUi, FrameClock, FrameScratch, InputTracking, OptionsMenu, PendingPresses,
+    App, Assets, ChatUi, FrameClock, FrameScratch, InputTracking, LateStart, OptionsMenu,
+    PendingPresses,
 };
 use crate::accounts::AccountsFlow;
 use crate::args::Args;
@@ -33,6 +34,7 @@ use crate::meshing::pool::worker_count;
 use crate::mods::runtime::ModsRuntime;
 use crate::mods::zoom::Zoom;
 use crate::options::effects::{pack_paths, packs_folder, VideoApplier};
+use crate::options::writer::OptionsWriter;
 use crate::options::Options;
 use crate::resources::custom_animations::{self, CustomAnimation};
 use crate::resources::custom_guis::CustomGuis;
@@ -333,6 +335,7 @@ impl AssetLoader {
 
 impl App {
     pub(super) fn new(
+        wake: cindral_render::WakeWindow,
         args: Args,
         options: Options,
         options_path: Option<std::path::PathBuf>,
@@ -363,7 +366,7 @@ impl App {
             args,
             options_menu: OptionsMenu {
                 pack_scan: Default::default(),
-                path: options_path,
+                file: options_path.map(OptionsWriter::new),
                 saved: options.clone(),
                 screen: OptionsScreen::new(),
                 outcome: OptionsOutcome::default(),
@@ -494,6 +497,9 @@ impl App {
             text_screens: TextScreens::default(),
             server_pack: server_pack_control::ServerPackRuntime::default(),
             clock: FrameClock::new(Instant::now()),
+            late: LateStart::new(LateStart::allowed_from_env()),
+            refresh: None,
+            wake,
             crowd: Default::default(),
             exit_error: None,
             recovery_marker: None,

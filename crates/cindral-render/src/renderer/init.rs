@@ -8,9 +8,10 @@ use cindral_mesh::item::ItemMesh;
 use cindral_world::ChunkMap;
 use winit::window::Window;
 
+use super::next_frame::FramePlaces;
 use super::pipelines::{
-    create_overlay_pipeline, create_overlay_pipeline_with_entry, create_placed_item_pipeline,
-    create_terrain_pipeline, ChunkPipelines, TerrainPipelineState, TERRAIN_WGSL,
+    create_overlay_pipeline_with_entry, create_placed_item_pipeline, create_terrain_pipeline,
+    ChunkPipelines, TerrainPipelineState, TERRAIN_WGSL,
 };
 use super::resources;
 use super::surface::{
@@ -44,7 +45,9 @@ use crate::outline::{LineRenderer, MAX_DEBUG_LINES, SELECTION_EDGES};
 use crate::overlays::{ScreenOverlays, ScreenRenderer};
 use crate::panorama::PanoramaRenderer;
 use crate::particles::ParticleRenderer;
+use crate::render_scale::RenderScale;
 use crate::scene_blur::SceneBlur;
+use crate::side_by_side::{finish, side_by_side};
 use crate::sky::SkyRenderer;
 use crate::texture::{fallback_texture_data, TEXTURE_SIZE};
 use crate::ui_pass::{self, UiPass};
@@ -53,6 +56,26 @@ use crate::weather::WeatherRenderer;
 /// Bytes of one page of the chunk vertex arena: about 1.5 M vertices, the
 /// opaque geometry of a few hundred columns (perf 3, P3-2b).
 const ARENA_PAGE_BYTES: u64 = 64 << 20;
+
+/// The passes built side by side.
+struct Passes {
+    terrain: [wgpu::RenderPipeline; 4],
+    chunks: ChunkPipelines,
+    placed: wgpu::RenderPipeline,
+    flat: (wgpu::RenderPipeline, wgpu::RenderPipeline, NametagRenderer),
+    gui: (wgpu::RenderPipeline, wgpu::RenderPipeline, GlintPass),
+    outside: (SkyRenderer, CloudRenderer),
+    border: BorderRenderer,
+    panorama: PanoramaRenderer,
+    entities: EntityRenderer,
+    lines: (LineRenderer, LineRenderer),
+    weather: WeatherRenderer,
+    particles: ParticleRenderer,
+    screen: ScreenRenderer,
+    blur: SceneBlur,
+    scale: RenderScale,
+    world_glint: WorldGlint,
+}
 
 impl Renderer {
     /// Creates a renderer that presents to `window`.
@@ -231,49 +254,7 @@ impl Renderer {
         let ui_bind_group =
             create_font_bind_group(&device, &overlay_layout, &font_sampler, &font_view);
 
-        let terrain_pipeline = create_terrain_pipeline(
-            &device,
-            &terrain_shader,
-            &terrain_layout,
-            format,
-            TerrainPipelineState::opaque(),
-            None,
-        );
-        let chunk_pipelines =
-            ChunkPipelines::new(&device, &terrain_shader, &terrain_layout, format, false);
         let quad_indices = QuadIndices::new(&device);
-        let terrain_transparent_pipeline = create_terrain_pipeline(
-            &device,
-            &terrain_shader,
-            &terrain_layout,
-            format,
-            TerrainPipelineState::transparent(),
-            None,
-        );
-        let crack_pipeline = create_terrain_pipeline(
-            &device,
-            &terrain_shader,
-            &terrain_layout,
-            format,
-            TerrainPipelineState::cracks(),
-            None,
-        );
-        let overlay_pipeline = create_overlay_pipeline(
-            &device,
-            &overlay_shader,
-            &overlay_layout,
-            format,
-            wgpu::BlendState::ALPHA_BLENDING,
-        );
-        let nametags = NametagRenderer::new(&device, &overlay_shader, &overlay_layout, format);
-        let brand_pipeline = create_overlay_pipeline_with_entry(
-            &device,
-            &overlay_shader,
-            &overlay_layout,
-            format,
-            wgpu::BlendState::ALPHA_BLENDING,
-            "fs_smooth",
-        );
         let brand_sampler = resources::brand_sampler(&device);
         let gui_overlay_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("gui overlay shader"),
@@ -281,25 +262,6 @@ impl Renderer {
         });
         let gui_overlay_layout =
             resources::texture_layout(&device, "gui overlay bind group layout");
-        let gui_overlay_pipeline = create_overlay_pipeline(
-            &device,
-            &gui_overlay_shader,
-            &gui_overlay_layout,
-            format,
-            wgpu::BlendState::ALPHA_BLENDING,
-        );
-        let gui_inverted_pipeline = create_overlay_pipeline_with_entry(
-            &device,
-            &gui_overlay_shader,
-            &gui_overlay_layout,
-            format,
-            resources::inverted_blend(),
-            "fs_alpha_test",
-        );
-        let sky = SkyRenderer::new(&device, &queue, format);
-        let clouds = CloudRenderer::new(&device, &queue, format);
-        let border = BorderRenderer::new(&device, &queue, format);
-        let panorama = PanoramaRenderer::new(&device, format);
 
         let camera_layout = resources::camera_layout(&device);
         let camera_bind_group = resources::camera_bind_group(
@@ -322,17 +284,116 @@ impl Renderer {
             "hand camera bind group",
         );
         let boxes = crate::box_pass::BoxPass::new(&device, adapter.vertex_storage);
-        let entity_renderer = EntityRenderer::new(
-            &device,
-            &camera_layout,
-            boxes.as_ref().map(crate::box_pass::BoxPass::layout),
-            format,
-        );
-        let outline = LineRenderer::new(&device, &camera_layout, format, SELECTION_EDGES);
-        let debug_lines = LineRenderer::new(&device, &camera_layout, format, MAX_DEBUG_LINES);
-        let weather = WeatherRenderer::new(&device, &queue, &camera_layout, format);
-        let particles = ParticleRenderer::new(&device, &queue, &terrain_layout, format);
-        let screen = ScreenRenderer::new(&device, &queue, &terrain_layout, format);
+        let box_layout = boxes.as_ref().map(crate::box_pass::BoxPass::layout);
+        let color_enhancement = crate::color_enhancement::ColorEnhancement::new(&device);
+        let grade_layout = &color_enhancement.layout;
+
+        // Every pass compiles its own shaders, most of the time this function
+        // takes, so they are built side by side.
+        let (gpu, writer) = (&device, &queue);
+        let terrain = |state| {
+            create_terrain_pipeline(gpu, &terrain_shader, &terrain_layout, format, state, None)
+        };
+        let overlay = |blend, entry| {
+            create_overlay_pipeline_with_entry(
+                gpu,
+                &overlay_shader,
+                &overlay_layout,
+                format,
+                blend,
+                entry,
+            )
+        };
+        let gui = |blend, entry| {
+            create_overlay_pipeline_with_entry(
+                gpu,
+                &gui_overlay_shader,
+                &gui_overlay_layout,
+                format,
+                blend,
+                entry,
+            )
+        };
+        let alpha = wgpu::BlendState::ALPHA_BLENDING;
+        let size = (width, height);
+        let built = std::thread::scope(|scope| {
+            let terrain = scope.spawn(|| {
+                let states = [
+                    TerrainPipelineState::opaque(),
+                    TerrainPipelineState::transparent(),
+                    TerrainPipelineState::cracks(),
+                    TerrainPipelineState::icon(),
+                ];
+                side_by_side(&states, |state| terrain(*state))
+            });
+            let chunks = scope.spawn(|| {
+                ChunkPipelines::new(gpu, &terrain_shader, &terrain_layout, format, false)
+            });
+            let placed = scope.spawn(|| {
+                create_placed_item_pipeline(gpu, &terrain_shader, &terrain_layout, format)
+            });
+            let flat = scope.spawn(|| {
+                (
+                    overlay(alpha, "fs_main"),
+                    overlay(alpha, "fs_smooth"),
+                    NametagRenderer::new(gpu, &overlay_shader, &overlay_layout, format),
+                )
+            });
+            let gui = scope.spawn(|| {
+                (
+                    gui(alpha, "fs_main"),
+                    gui(resources::inverted_blend(), "fs_alpha_test"),
+                    GlintPass::new(gpu, format),
+                )
+            });
+            let outside = scope.spawn(|| {
+                (
+                    SkyRenderer::new(gpu, writer, format),
+                    CloudRenderer::new(gpu, writer, format),
+                )
+            });
+            let border = scope.spawn(|| BorderRenderer::new(gpu, writer, format));
+            let panorama = scope.spawn(|| PanoramaRenderer::new(gpu, format));
+            let entities =
+                scope.spawn(|| EntityRenderer::new(gpu, &camera_layout, box_layout, format));
+            let lines = scope.spawn(|| {
+                (
+                    LineRenderer::new(gpu, &camera_layout, format, SELECTION_EDGES),
+                    LineRenderer::new(gpu, &camera_layout, format, MAX_DEBUG_LINES),
+                )
+            });
+            let weather = scope.spawn(|| WeatherRenderer::new(gpu, writer, &camera_layout, format));
+            let particles =
+                scope.spawn(|| ParticleRenderer::new(gpu, writer, &terrain_layout, format));
+            let screen = scope.spawn(|| ScreenRenderer::new(gpu, writer, &terrain_layout, format));
+            let blur = scope.spawn(|| SceneBlur::new(gpu, writer, size, format, grade_layout));
+            let scale = scope.spawn(|| RenderScale::new(gpu, format, size, grade_layout));
+            let world_glint = WorldGlint::new(gpu, &terrain_layout, format);
+            Passes {
+                terrain: finish(terrain),
+                chunks: finish(chunks),
+                placed: finish(placed),
+                flat: finish(flat),
+                gui: finish(gui),
+                outside: finish(outside),
+                border: finish(border),
+                panorama: finish(panorama),
+                entities: finish(entities),
+                lines: finish(lines),
+                weather: finish(weather),
+                particles: finish(particles),
+                screen: finish(screen),
+                blur: finish(blur),
+                scale: finish(scale),
+                world_glint,
+            }
+        });
+        let [terrain_pipeline, terrain_transparent_pipeline, crack_pipeline, icon_pipeline] =
+            built.terrain;
+        let (overlay_pipeline, brand_pipeline, nametags) = built.flat;
+        let (gui_overlay_pipeline, gui_inverted_pipeline, glint) = built.gui;
+        let (sky, clouds) = built.outside;
+        let (outline, debug_lines) = built.lines;
 
         let overlay_buffer = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("overlay vertices"),
@@ -347,30 +408,8 @@ impl Renderer {
             None
         };
         let depth_view = create_depth(&device, width, height);
-        let color_enhancement = crate::color_enhancement::ColorEnhancement::new(&device);
-        let scene_blur = SceneBlur::new(
-            &device,
-            &queue,
-            (width, height),
-            format,
-            &color_enhancement.layout,
-        );
-        let render_scale = crate::render_scale::RenderScale::new(
-            &device,
-            format,
-            (width, height),
-            &color_enhancement.layout,
-        );
 
         let icon_atlas = IconAtlas::new(&device, &queue, format);
-        let icon_pipeline = create_terrain_pipeline(
-            &device,
-            &terrain_shader,
-            &terrain_layout,
-            format,
-            TerrainPipelineState::icon(),
-            None,
-        );
         let icon_bind_group = create_terrain_bind_group(
             &device,
             &terrain_layout,
@@ -386,8 +425,6 @@ impl Renderer {
             "icon entity camera bind group",
         );
         let world_items = DynamicMesh::new(&device, "world items");
-        let placed_item_pipeline =
-            create_placed_item_pipeline(&device, &terrain_shader, &terrain_layout, format);
         let moving_blocks = MovingBlocksPass::new(&device);
         let hand_items = DynamicMesh::new(&device, "hand items");
         let hand_item_bind_group = create_terrain_bind_group(
@@ -404,11 +441,13 @@ impl Renderer {
             &font_sampler,
             icon_atlas.view(),
         );
-        let glint = GlintPass::new(&device, format);
-        let world_glint = WorldGlint::new(&device, &terrain_layout, format);
 
         let gpu_timer = GpuTimer::new(&device, &queue);
         let writes = crate::frame_writes::FrameWrites::new(&device);
+        let places = surface_config
+            .as_ref()
+            .filter(|_| adapter.backend_type == Some(wgpu::Backend::Dx12))
+            .map(|config| FramePlaces::new(config.desired_maximum_frame_latency));
         let arena = crate::arena::VertexArena::new(&device, ARENA_PAGE_BYTES);
         let translucent_arena = crate::arena::VertexArena::new(&device, ARENA_PAGE_BYTES);
         Ok(Self {
@@ -416,7 +455,12 @@ impl Renderer {
             gpu_timer,
             instance,
             window,
-            surface,
+            surface: surface.map(Arc::new),
+            waiter: None,
+            early_wait: false,
+            places,
+            look_read: None,
+            look_in_flight: None,
             surface_config,
             capture_requested: false,
             captured: None,
@@ -430,7 +474,7 @@ impl Renderer {
             local_camera_bind_group,
             local_terrain_bind_group,
             terrain_pipeline,
-            chunk_pipelines,
+            chunk_pipelines: built.chunks,
             terrain_shader,
             quad_indices,
             procedural_cutout: cutout_layers(
@@ -477,13 +521,13 @@ impl Renderer {
             torch_flicker: TorchFlicker::new(),
             custom_lightmaps: None,
             dynamic_lights: DynamicLightSet::default(),
-            weather,
-            particles,
+            weather: built.weather,
+            particles: built.particles,
             particle_sprites: Vec::new(),
-            screen,
+            screen: built.screen,
             screen_overlays: ScreenOverlays::default(),
-            border,
-            panorama,
+            border: built.border,
+            panorama: built.panorama,
             environment: RenderEnvironment::default(),
             block_sampler,
             procedural_blocks: block_view,
@@ -511,11 +555,11 @@ impl Renderer {
             icon_entity_bind_group,
             icon_gui_bind_group,
             glint,
-            world_glint,
+            world_glint: built.world_glint,
             icon_mesh: ItemMesh::default(),
             world_items,
             placed_items: PlacedItemPass::default(),
-            placed_item_pipeline,
+            placed_item_pipeline: built.placed,
             hand_items,
             hand_item_bind_group,
             overlay_buffer,
@@ -525,13 +569,13 @@ impl Renderer {
             mesh_slots: Vec::with_capacity(512),
             free_mesh_slots: Vec::new(),
             camera_bind_group,
-            entity_renderer,
+            entity_renderer: built.entities,
             outline,
             debug_lines,
-            scene_blur,
+            scene_blur: built.blur,
             color_enhancement,
             motion_blur: MotionBlur::new(format),
-            render_scale,
+            render_scale: built.scale,
             background_blur: false,
             fullbright: false,
             hurt_color: super::VANILLA_HURT_COLOR,

@@ -7,6 +7,7 @@ mod chat;
 mod clock;
 mod frame;
 mod input;
+mod late_start;
 mod options_menu;
 mod presses;
 
@@ -15,5 +16,6 @@ pub(super) use chat::ChatUi;
 pub(super) use clock::FrameClock;
 pub(super) use frame::FrameScratch;
 pub(super) use input::InputTracking;
+pub(super) use late_start::{LateStart, Pace};
 pub(super) use options_menu::OptionsMenu;
 pub(super) use presses::PendingPresses;

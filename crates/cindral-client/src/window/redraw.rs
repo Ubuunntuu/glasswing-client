@@ -8,13 +8,14 @@ use std::time::{Duration, Instant};
 use cindral_game::inventory::HOTBAR_START;
 use cindral_mesh::item::ItemMesh;
 use cindral_render::{
-    FogKind, FogMedium, FogSettings, IconProvider, NoIcons, RenderEnvironment, Renderer,
+    FogKind, FogMedium, FogSettings, IconProvider, NextFrame, NoIcons, RenderEnvironment, Renderer,
     ScreenOverlays, SkyDetails, SkyState,
 };
 use winit::event_loop::ActiveEventLoop;
 
 use super::mods_menu;
 use super::session_control::lifecycle_step;
+use super::state::Pace;
 use super::App;
 use crate::audio_bridge::listener::listener_of;
 use crate::audio_bridge::music::MusicWorld;
@@ -50,6 +51,9 @@ fn held_stack(world: &WorldView) -> Option<&cindral_protocol::packets::play::Ite
     let selected = usize::from(world.hud().selected_slot).min(8);
     world.window_view().player_slots[HOTBAR_START + selected].as_ref()
 }
+
+/// How often the window asks for the refresh rate of its screen.
+const REFRESH_ASKED: Duration = Duration::from_secs(2);
 
 /// Blocks the clouds rise at full Cloud Height (OptiFine's `ofCloudsHeight * 128`).
 const CLOUD_LIFT_RANGE: f32 = 128.0;
@@ -230,7 +234,60 @@ impl App {
             });
     }
 
+    /// What the frames of the window wait for.
+    fn pace(&mut self, now: Instant) -> Pace {
+        if !self.window_shown {
+            Pace::Unknown
+        } else if self.options.video.vsync {
+            self.refresh_time(now).map_or(Pace::Unknown, Pace::Screen)
+        } else {
+            Pace::Gpu
+        }
+    }
+
+    /// The time between two refreshes of the window's screen.
+    fn refresh_time(&mut self, now: Instant) -> Option<Duration> {
+        if let Some((asked, refresh)) = self.refresh {
+            if now.saturating_duration_since(asked) < REFRESH_ASKED {
+                return refresh;
+            }
+        }
+        let refresh = self
+            .window
+            .as_ref()
+            .and_then(|window| window.current_monitor())
+            .and_then(|screen| screen.refresh_rate_millihertz())
+            .filter(|rate| *rate > 0)
+            .map(|rate| Duration::from_secs_f64(1000.0 / f64::from(rate)));
+        self.refresh = Some((now, refresh));
+        refresh
+    }
+
+    /// With a late start planned, sets the start of the next frame once its
+    /// place is free.
+    pub(super) fn poll_next_frame(&mut self, now: Instant) {
+        if !self.late.is_waiting() {
+            return;
+        }
+        let place = self
+            .renderer
+            .as_ref()
+            .map_or(NextFrame::Unasked, Renderer::next_frame);
+        match place {
+            NextFrame::Waiting => {}
+            NextFrame::Free { submitted, at } => {
+                let start = self.late.start_after(submitted, at);
+                self.clock.next_frame = start.max(self.clock.earliest);
+            }
+            NextFrame::Unasked => {
+                self.late.forget();
+                self.clock.next_frame = now;
+            }
+        }
+    }
+
     pub(super) fn redraw(&mut self, event_loop: &ActiveEventLoop) {
+        let began = Instant::now();
         self.poll_asset_loading();
         self.poll_pack_reload();
         cindral_core::profiling::new_frame();
@@ -284,6 +341,7 @@ impl App {
         self.advance_menus(Duration::from_secs_f32(elapsed));
         self.finish_account_join();
         self.publish_input();
+        let look_read = Instant::now();
         self.sync_world(now);
         let mut environment = self
             .world
@@ -370,9 +428,13 @@ impl App {
         }
         // The renderer leaves `self` while the scene is handed to it, so the
         // steps can read the rest of the window state alongside it.
+        let pace = self.pace(now);
+        let late = self.late.plan(now, pace);
         let Some(mut renderer) = self.renderer.take() else {
             return;
         };
+        let late = renderer.set_early_wait(late);
+        renderer.note_look(look_read);
         let partial_tick = environment.partial_tick;
         self.send_scene(&mut renderer, now, environment, elapsed, (width, height));
         self.upload_entities(&mut renderer, now, partial_tick);
@@ -417,9 +479,14 @@ impl App {
             self.window_shown = true;
             if let Some(window) = &self.window {
                 window.set_visible(true);
+                // Opened behind another window, no event says so.
+                self.focused = window.has_focus();
             }
         }
         let present_us = renderer.presentation_time_us();
+        let cost = renderer.frame_cost();
+        // Asked for, unless the frame could not be drawn.
+        let late = late && renderer.next_frame() != NextFrame::Unasked;
         let captured = renderer.take_capture();
         self.record_input_latency(present_us);
         if let Some(older) = std::mem::replace(&mut self.frame.last_ui, ui_frame) {
@@ -438,7 +505,16 @@ impl App {
         let cap = frame_cap(self.options.video.max_fps, self.focused);
         let budget = (!self.options.video.vsync && cap < options::UNLIMITED_FPS)
             .then(|| Duration::from_secs_f32(1.0 / cap as f32));
-        self.clock.schedule_next(budget, Instant::now());
+        let done = Instant::now();
+        self.clock.schedule_next(budget, done);
+        // Without a measurement of the GPU no frame is known to be in time.
+        let gpu = cost.gpu.unwrap_or(Duration::MAX);
+        let drawing = (done - began).saturating_sub(cost.waited) + cost.handed_over;
+        self.late.note(drawing, gpu, cost.waited);
+        self.clock.earliest = self.clock.next_frame;
+        if let Some(latest) = self.late.drawn(done, late) {
+            self.clock.next_frame = latest;
+        }
     }
 
     /// Evaluates the pack's custom sky layers for this frame and hands them to

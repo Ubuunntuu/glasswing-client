@@ -2,6 +2,9 @@
 
 //! The adapter, the device and the presentation surface.
 
+use std::sync::Arc;
+
+use super::next_frame::{FramePlaces, FrameWaiter, NextFrame, WakeWindow};
 use super::Renderer;
 use super::DEPTH_FORMAT;
 use crate::adapter::AdapterSummary;
@@ -160,11 +163,80 @@ impl Renderer {
     /// The submit thread may still hold the last frame's texture, and wgpu
     /// stops the program when a surface is configured under one: the frame in
     /// flight is presented first.
-    fn configure_surface(&self) {
-        if let (Some(config), Some(surface)) = (&self.surface_config, &self.surface) {
-            self.queue.wait();
-            surface.configure(&self.device, config);
+    ///
+    /// So does the thread that waits for the next one: its texture is dropped.
+    /// The places of the swap chain are put right afterwards (see
+    /// [`super::next_frame`]).
+    fn configure_surface(&mut self) {
+        self.drop_next_frame();
+        let (Some(config), Some(surface)) = (&self.surface_config, &self.surface) else {
+            return;
+        };
+        self.queue.wait();
+        surface.configure(&self.device, config);
+        let Some(places) = self.places.as_mut() else {
+            return;
+        };
+        places.configured(config.desired_maximum_frame_latency);
+        while places.too_few() {
+            // Only a step up in latency gives a place back.
+            let mut higher = config.clone();
+            higher.desired_maximum_frame_latency += 1;
+            for config in [&higher, config] {
+                surface.configure(&self.device, config);
+                places.configured(config.desired_maximum_frame_latency);
+            }
         }
+        while places.too_many() {
+            // Taking a place without presenting is the only way to lose it.
+            drop(surface.get_current_texture());
+            places.dropped();
+        }
+    }
+
+    /// Drops the texture taken for the next frame, if there is one.
+    pub(super) fn drop_next_frame(&mut self) {
+        self.queue.wait();
+        let Some((texture, _)) = self.waiter.as_ref().and_then(|waiter| waiter.take()) else {
+            return;
+        };
+        if let wgpu::CurrentSurfaceTexture::Success(texture)
+        | wgpu::CurrentSurfaceTexture::Suboptimal(texture) = texture
+        {
+            drop(texture);
+            if let Some(places) = self.places.as_mut() {
+                places.dropped();
+            }
+        }
+    }
+
+    /// Lets the window know, through `wake`, when the place of its next frame
+    /// is free, for [`Renderer::set_early_wait`]. Direct3D 12 only, where the
+    /// end of the wait is the refresh of the screen; elsewhere nothing changes.
+    pub fn wake_window_with(&mut self, wake: WakeWindow) {
+        if self.places.is_some() {
+            self.waiter = FrameWaiter::start(wake);
+        }
+    }
+
+    /// Whether the frames drawn from now on wait for the place of the one
+    /// after them as soon as they are presented. Returns whether they do.
+    pub fn set_early_wait(&mut self, early: bool) -> bool {
+        self.early_wait = early && self.waiter.is_some();
+        self.early_wait
+    }
+
+    /// Where the wait for the place of the next frame stands.
+    #[must_use]
+    pub fn next_frame(&self) -> NextFrame {
+        self.waiter
+            .as_ref()
+            .map_or(NextFrame::Unasked, FrameWaiter::state)
+    }
+
+    /// The mouse of the frame about to be drawn was read at `at`.
+    pub fn note_look(&mut self, at: std::time::Instant) {
+        self.look_read = Some(at);
     }
 
     /// Current target size in physical pixels.
@@ -204,7 +276,7 @@ impl Renderer {
             .window
             .clone()
             .ok_or_else(|| RenderError::Surface("renderer has no window".into()))?;
-        self.queue.wait();
+        self.drop_next_frame();
         let config = self
             .surface_config
             .as_ref()
@@ -214,7 +286,10 @@ impl Renderer {
             .create_surface(window)
             .map_err(|error| RenderError::Surface(format!("{error:?}")))?;
         surface.configure(&self.device, config);
-        self.surface = Some(surface);
+        if let Some(places) = self.places.as_mut() {
+            *places = FramePlaces::new(config.desired_maximum_frame_latency);
+        }
+        self.surface = Some(Arc::new(surface));
         Ok(())
     }
 }

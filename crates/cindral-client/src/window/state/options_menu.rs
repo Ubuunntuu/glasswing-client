@@ -4,6 +4,7 @@
 //! saved copy its edits are compared with.
 
 use crate::options::effects::VideoApplier;
+use crate::options::writer::OptionsWriter;
 use crate::options::Options;
 use crate::screens::options::{OptionsScreen, Outcome as OptionsOutcome};
 use crate::screens::Screen;
@@ -13,7 +14,7 @@ pub(in crate::window) struct OptionsMenu {
     /// Low-frequency background jobs for the resource packs page.
     pub(in crate::window) pack_scan: PackScan,
     /// Where the options are saved, when the platform has a data folder.
-    pub(in crate::window) path: Option<std::path::PathBuf>,
+    pub(in crate::window) file: Option<OptionsWriter>,
     /// The options as they are on disk and known to the server, to tell what
     /// changed when the options screen closes.
     pub(in crate::window) saved: Options,

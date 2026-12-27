@@ -2,10 +2,13 @@
 
 //! Frame pacing, swapchain presentation metrics, and surface diagnostics.
 
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 /// Capacity of the rolling history of presentation intervals.
 const ROLLING_PACING_CAPACITY: usize = 256;
+
+/// The most a present takes by itself, in microseconds.
+const LONGEST_PRESENT_US: u32 = 500;
 
 /// Detailed surface and swapchain configuration.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -53,6 +56,11 @@ pub struct FramePacingStats {
     pub p95_interval_us: u32,
     /// 99th percentile presentation interval in microseconds.
     pub p99_interval_us: u32,
+    /// Median time from reading the mouse to the screen taking the frame, in
+    /// microseconds. Without VSync the screen may take it earlier.
+    pub p50_look_us: u32,
+    /// 95th percentile of the same.
+    pub p95_look_us: u32,
     /// Total frames presented successfully.
     pub presented_count: u64,
     /// Surface acquire timeouts.
@@ -80,9 +88,11 @@ impl FramePacingStats {
         let enc_ms = self.encode_us as f32 / 1000.0;
         let sub_ms = self.submit_us as f32 / 1000.0;
         let pres_ms = self.present_us as f32 / 1000.0;
+        let look_p50 = self.p50_look_us as f32 / 1000.0;
+        let look_p95 = self.p95_look_us as f32 / 1000.0;
         format!(
-            "Present: P50 {:.2}ms, P95 {:.2}ms, P99 {:.2}ms | acq {:.2}ms, enc {:.2}ms, sub {:.2}ms, pres {:.2}ms",
-            p50_ms, p95_ms, p99_ms, acq_ms, enc_ms, sub_ms, pres_ms
+            "Present: P50 {:.2}ms, P95 {:.2}ms, P99 {:.2}ms | mouse to screen {:.2}ms, P95 {:.2}ms | acq {:.2}ms, enc {:.2}ms, sub {:.2}ms, pres {:.2}ms",
+            p50_ms, p95_ms, p99_ms, look_p50, look_p95, acq_ms, enc_ms, sub_ms, pres_ms
         )
     }
 }
@@ -94,6 +104,8 @@ pub struct FramePacingTracker {
     intervals: [u32; ROLLING_PACING_CAPACITY],
     cursor: usize,
     count: usize,
+    looks: [u32; ROLLING_PACING_CAPACITY],
+    look_count: usize,
     last_acquire_us: u32,
     last_encode_us: u32,
     last_submit_us: u32,
@@ -130,6 +142,8 @@ impl FramePacingTracker {
             intervals: [0; ROLLING_PACING_CAPACITY],
             cursor: 0,
             count: 0,
+            looks: [0; ROLLING_PACING_CAPACITY],
+            look_count: 0,
             last_acquire_us: 0,
             last_encode_us: 0,
             last_submit_us: 0,
@@ -143,6 +157,21 @@ impl FramePacingTracker {
             lost_count: 0,
             reconfigure_count: 0,
         }
+    }
+
+    /// The time the last frame took to submit and present, in microseconds.
+    /// A present that takes long waits for the GPU: that is not its work.
+    #[must_use]
+    pub fn handed_over_us(&self) -> u32 {
+        self.last_submit_us
+            .saturating_add(self.last_present_us.min(LONGEST_PRESENT_US))
+    }
+
+    /// Records how old the look of a frame was when the screen took it.
+    pub fn record_look(&mut self, age: Duration) {
+        self.looks[self.look_count % ROLLING_PACING_CAPACITY] =
+            age.as_micros().min(u128::from(u32::MAX)) as u32;
+        self.look_count += 1;
     }
 
     /// Records the presentation of a frame.
@@ -196,7 +225,16 @@ impl FramePacingTracker {
             (0, 0, 0, 0)
         };
 
+        let mut looks = self.looks[..self.look_count.min(ROLLING_PACING_CAPACITY)].to_vec();
+        looks.sort_unstable();
+        let look = |p: f32| {
+            let rank = (p * looks.len() as f32).ceil() as usize;
+            looks.get(rank.saturating_sub(1)).copied().unwrap_or(0)
+        };
+
         FramePacingStats {
+            p50_look_us: look(0.50),
+            p95_look_us: look(0.95),
             acquire_us: self.last_acquire_us,
             encode_us: self.last_encode_us,
             submit_us: self.last_submit_us,
@@ -220,7 +258,6 @@ impl FramePacingTracker {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::time::Duration;
 
     #[test]
     fn frame_pacing_tracker_computes_percentiles_accurately() {
@@ -243,6 +280,19 @@ mod tests {
         assert!(stats.p50_interval_us >= 9_900 && stats.p50_interval_us <= 10_100);
         assert!(stats.p95_interval_us >= 9_900 && stats.p95_interval_us <= 10_100);
         assert!(stats.p99_interval_us >= 9_900 && stats.p99_interval_us <= 10_100);
+    }
+
+    #[test]
+    fn the_age_of_the_look_is_kept_for_the_last_frames() {
+        let mut tracker = FramePacingTracker::new();
+        for _ in 0..ROLLING_PACING_CAPACITY {
+            tracker.record_look(Duration::from_millis(33));
+        }
+        for us in 0..ROLLING_PACING_CAPACITY as u64 {
+            tracker.record_look(Duration::from_micros(us));
+        }
+        let stats = tracker.stats();
+        assert_eq!((stats.p50_look_us, stats.p95_look_us), (127, 243));
     }
 
     #[test]

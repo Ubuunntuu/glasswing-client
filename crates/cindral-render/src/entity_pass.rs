@@ -4,6 +4,8 @@
 
 use bytemuck::{Pod, Zeroable};
 
+use crate::side_by_side::side_by_side;
+
 /// The entity shader with the shared fog falloff in front.
 pub(crate) const ENTITY_WGSL: &str = concat!(
     include_str!("fog.wgsl"),
@@ -244,89 +246,20 @@ impl EntityRenderer {
             immediate_size: 0,
         });
 
-        let pipeline = build_pipeline(device, &pipeline_layout, &shader, format, LIT);
-        let additive_pipeline = build_pipeline(
-            device,
-            &pipeline_layout,
-            &shader,
-            format,
-            PipelineKind {
-                label: "entity additive pipeline",
-                vertex: "vs_additive",
-                fragment: "fs_additive",
-                blend: ADDITIVE,
-                depth_write: false,
-                depth_compare: wgpu::CompareFunction::LessEqual,
-                pulled: false,
-            },
-        );
-        let ghost_pipeline = build_pipeline(device, &pipeline_layout, &shader, format, GHOST);
-        let apparition_pipeline =
-            build_pipeline(device, &pipeline_layout, &shader, format, APPARITION);
-        let tinted_pipeline = build_pipeline(device, &pipeline_layout, &shader, format, TINTED);
-        let shadow_pipeline = build_pipeline(
-            device,
-            &pipeline_layout,
-            &shader,
-            format,
-            PipelineKind {
-                label: "entity shadow pipeline",
-                vertex: "vs_shadow",
-                fragment: "fs_shadow",
-                blend: wgpu::BlendState::ALPHA_BLENDING,
-                depth_write: false,
-                depth_compare: wgpu::CompareFunction::LessEqual,
-                pulled: false,
-            },
-        );
-        let icon_pipeline = build_pipeline(
-            device,
-            &pipeline_layout,
-            &shader,
-            format,
-            PipelineKind {
-                label: "entity icon pipeline",
-                vertex: "vs_gui",
-                fragment: "fs_main",
-                blend: wgpu::BlendState::ALPHA_BLENDING,
-                depth_write: true,
-                depth_compare: wgpu::CompareFunction::LessEqual,
-                pulled: false,
-            },
-        );
-        let glint_pipeline = build_pipeline(device, &pipeline_layout, &shader, format, GLINT);
+        let build = |layout: &wgpu::PipelineLayout, kind: &PipelineKind| {
+            build_pipeline(device, layout, &shader, format, *kind)
+        };
+        let kinds = [LIT, ADDED, GHOST, APPARITION, TINTED, SHADOW, ICON, GLINT];
+        let [pipeline, additive_pipeline, ghost_pipeline, apparition_pipeline, tinted_pipeline, shadow_pipeline, icon_pipeline, glint_pipeline] =
+            side_by_side(&kinds, |kind| build(&pipeline_layout, kind));
         let box_pipelines = box_layout.map(|boxes| {
             let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
                 label: Some("entity box pipeline layout"),
                 bind_group_layouts: &[Some(camera_layout), Some(&texture_layout), Some(boxes)],
                 immediate_size: 0,
             });
-            BoxPipelines {
-                lit: build_pipeline(
-                    device,
-                    &layout,
-                    &shader,
-                    format,
-                    PipelineKind {
-                        label: "entity box pipeline",
-                        vertex: "vs_box",
-                        pulled: true,
-                        ..LIT
-                    },
-                ),
-                glint: build_pipeline(
-                    device,
-                    &layout,
-                    &shader,
-                    format,
-                    PipelineKind {
-                        label: "entity box glint pipeline",
-                        vertex: "vs_box_additive",
-                        pulled: true,
-                        ..GLINT
-                    },
-                ),
-            }
+            let [lit, glint] = side_by_side(&[BOX_LIT, BOX_GLINT], |kind| build(&layout, kind));
+            BoxPipelines { lit, glint }
         });
 
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
@@ -576,6 +509,7 @@ const ADDITIVE: wgpu::BlendState = wgpu::BlendState {
 };
 
 /// What differs between the entity pipelines.
+#[derive(Clone, Copy)]
 struct PipelineKind {
     label: &'static str,
     vertex: &'static str,
@@ -608,6 +542,44 @@ const GLINT: PipelineKind = PipelineKind {
     depth_write: false,
     depth_compare: wgpu::CompareFunction::Equal,
     pulled: false,
+};
+
+/// The glowing layers, added to what is behind them.
+const ADDED: PipelineKind = PipelineKind {
+    label: "entity additive pipeline",
+    depth_compare: wgpu::CompareFunction::LessEqual,
+    ..GLINT
+};
+
+/// The round shadows on the ground.
+const SHADOW: PipelineKind = PipelineKind {
+    label: "entity shadow pipeline",
+    vertex: "vs_shadow",
+    fragment: "fs_shadow",
+    ..GHOST
+};
+
+/// The entities drawn in the icons and menus.
+const ICON: PipelineKind = PipelineKind {
+    label: "entity icon pipeline",
+    vertex: "vs_gui",
+    ..LIT
+};
+
+/// [`LIT`] of the boxes the graphics card puts together.
+const BOX_LIT: PipelineKind = PipelineKind {
+    label: "entity box pipeline",
+    vertex: "vs_box",
+    pulled: true,
+    ..LIT
+};
+
+/// [`GLINT`] of those boxes.
+const BOX_GLINT: PipelineKind = PipelineKind {
+    label: "entity box glint pipeline",
+    vertex: "vs_box_additive",
+    pulled: true,
+    ..GLINT
 };
 
 /// The invisible entities a spectator sees: see-through, so no depth

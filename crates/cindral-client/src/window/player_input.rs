@@ -16,7 +16,11 @@ use crate::options::Action;
 use cindral_game::input::set_angles;
 
 impl App {
+    /// Takes the mouse for the look, or frees it. A window in the background
+    /// never takes it (MCP `Minecraft.setIngameFocus` asks
+    /// `Display.isActive`); it does once it has the focus again.
     pub(super) fn capture_mouse(&mut self, capture: bool) {
+        let capture = capture && self.focused;
         let was_captured = self.input.mouse_captured;
         if was_captured && !capture {
             // A screen takes the mouse: the game forgets what was held.

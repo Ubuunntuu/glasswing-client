@@ -11,6 +11,7 @@
 
 use crate::color_enhancement::world_composite_shader;
 use crate::renderer::DEPTH_FORMAT;
+use crate::side_by_side::finish;
 
 /// How far apart the taps are, in texels of the half-resolution targets.
 const TAP_STEP: f32 = 1.5;
@@ -156,9 +157,13 @@ impl SceneBlur {
                     cache: None,
                 })
             };
-        let blur_pipeline = pipeline("fs_blur", false, None);
-        let blit_pipeline = pipeline("fs_blit", true, None);
-        let mix_pipeline = pipeline("fs_blit_mix", true, Some(wgpu::BlendState::ALPHA_BLENDING));
+        let (blur_pipeline, blit_pipeline, mix_pipeline) = std::thread::scope(|scope| {
+            let blur = scope.spawn(|| pipeline("fs_blur", false, None));
+            let blit = scope.spawn(|| pipeline("fs_blit", true, None));
+            let blend = Some(wgpu::BlendState::ALPHA_BLENDING);
+            let mix = pipeline("fs_blit_mix", true, blend);
+            (finish(blur), finish(blit), mix)
+        });
         let targets = Self::targets(device, &layout, &sampler, &params, (width, height), format);
         let blur = Self {
             blur_pipeline,

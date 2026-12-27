@@ -5,7 +5,7 @@
 
 use cindral_mesh::TEXTURE_LAYERS;
 
-use super::Renderer;
+use super::{FrameCost, Renderer};
 use crate::frame_pacing::{FramePacingStats, SurfaceInfo};
 use crate::gpu_timer::{DrawCallStats, GpuTimer, GpuTimings, VramStats};
 use crate::texture::TEXTURE_SIZE;
@@ -88,6 +88,23 @@ impl Renderer {
             height: config.height,
             usages: config.usage,
         })
+    }
+
+    /// What the newest frames cost, to plan the start of the next one.
+    #[must_use]
+    pub fn frame_cost(&self) -> FrameCost {
+        let micros = |us: u32| std::time::Duration::from_micros(u64::from(us));
+        FrameCost {
+            waited: self
+                .pending_present
+                .map_or_else(Default::default, |pending| {
+                    micros(pending.land_us + pending.acquire_us)
+                }),
+            handed_over: micros(self.frame_pacing.handed_over_us()),
+            gpu: self
+                .gpu_timings()
+                .map(|gpu| std::time::Duration::from_secs_f32(gpu.total_ms().max(0.0) / 1000.0)),
+        }
     }
 
     /// Rolling frame presentation pacing and swapchain metrics.

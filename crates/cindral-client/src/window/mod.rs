@@ -10,7 +10,7 @@
 //! (ADR-0005, ADR-0013).
 
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use cindral_core::lang::Lang;
 use cindral_render::{Camera, Overlay, Renderer};
@@ -47,7 +47,9 @@ use crate::screens::Screen;
 use crate::world_view::WorldView;
 
 mod state;
-use state::{Assets, ChatUi, FrameClock, FrameScratch, InputTracking, OptionsMenu, PendingPresses};
+use state::{
+    Assets, ChatUi, FrameClock, FrameScratch, InputTracking, LateStart, OptionsMenu, PendingPresses,
+};
 
 mod binding_input;
 mod chat_control;
@@ -136,7 +138,12 @@ pub fn run(mut args: Args) -> Result<(), ClientError> {
     language::install(Arc::clone(&lang));
     let event_loop = EventLoop::new().map_err(|error| ClientError::Window(error.to_string()))?;
     event_loop.set_control_flow(ControlFlow::Poll);
+    let wake = event_loop.create_proxy();
     let mut app = App::new(
+        // The loop is over once this fails: nobody waits any more.
+        Arc::new(move || {
+            let _ = wake.send_event(());
+        }),
         args,
         options,
         if recovery { None } else { options_path },
@@ -281,6 +288,13 @@ struct App {
     server_pack: server_pack_control::ServerPackRuntime,
     /// The timing of the displayed frames.
     clock: FrameClock,
+    /// When the frames start, to show the newest mouse motion.
+    late: LateStart,
+    /// The time between two refreshes of the screen the window is on, and
+    /// when that was asked.
+    refresh: Option<(Instant, Option<Duration>)>,
+    /// Wakes the event loop from the thread that waits for the screen.
+    wake: cindral_render::WakeWindow,
     /// The Crowd Mode option at work.
     crowd: crate::scene::crowd::CrowdMode,
     /// The built-in mods (ADR-0065).

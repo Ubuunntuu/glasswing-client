@@ -148,6 +148,7 @@ impl ApplicationHandler for App {
         // The packs are not loaded yet: the jar's sky until they are.
         upload_sky_textures(&mut renderer, &GameFiles::jar_only());
 
+        renderer.wake_window_with(Arc::clone(&self.wake));
         self.renderer = Some(renderer);
         self.window = Some(window.clone());
         event_loop.listen_device_events(DeviceEvents::Always);
@@ -260,6 +261,7 @@ impl ApplicationHandler for App {
             // free as before.
             WindowEvent::Focused(true) => {
                 self.focused = true;
+                self.late.in_front();
                 self.options_menu.pack_scan.due = None;
                 self.options_menu.video_applier.set_focused(
                     true,
@@ -331,6 +333,7 @@ impl ApplicationHandler for App {
         }
         let now = Instant::now();
         self.poll_pack_catalog(now);
+        self.poll_next_frame(now);
         if now + Duration::from_micros(500) >= self.clock.next_frame {
             if !self.window_shown && self.window.is_some() {
                 // A hidden window gets no paint message on Windows: the first

@@ -17,6 +17,8 @@ pub(in crate::window) struct FrameClock {
     pub(in crate::window) last_frame: Instant,
     /// When the frame-rate cap wants the next frame to start.
     pub(in crate::window) next_frame: Instant,
+    /// The start the frame-rate cap allows a frame that starts late.
+    pub(in crate::window) earliest: Instant,
     /// Origin of the clock that scrolls the enchantment glint.
     pub(in crate::window) started: Instant,
     pub(in crate::window) frame_times: VecDeque<f32>,
@@ -36,6 +38,7 @@ impl FrameClock {
         Self {
             last_frame: now,
             next_frame: now,
+            earliest: now,
             started: now,
             frame_times: VecDeque::with_capacity(FRAME_HISTORY),
             frame_ms: 0.0,

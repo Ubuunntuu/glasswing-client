@@ -62,6 +62,7 @@ mod frame;
 mod icons;
 mod indirect;
 mod init;
+mod next_frame;
 mod pipelines;
 mod readback;
 mod resources;
@@ -73,6 +74,8 @@ mod terrain;
 #[cfg(test)]
 mod tests;
 mod textures;
+
+pub use next_frame::{NextFrame, WakeWindow};
 
 pub(crate) use pipelines::{
     create_gpu_mesh_pass, create_overlay_pipeline, draw_gpu_pass, draw_gpu_pass_buffers,
@@ -218,7 +221,20 @@ pub struct Renderer {
     gpu_timer: Option<GpuTimer>,
     instance: wgpu::Instance,
     window: Option<Arc<Window>>,
-    surface: Option<wgpu::Surface<'static>>,
+    /// Shared with the frame thread, which waits on it.
+    surface: Option<Arc<wgpu::Surface<'static>>>,
+    /// The thread that waits for the place of the next frame, if the window
+    /// asked for one ([`Renderer::wake_window_with`]).
+    waiter: Option<next_frame::FrameWaiter>,
+    /// Whether the next frame's place is waited for as soon as this one is
+    /// presented ([`Renderer::set_early_wait`]).
+    early_wait: bool,
+    /// The places of the swap chain (Direct3D 12 only).
+    places: Option<next_frame::FramePlaces>,
+    /// When the mouse of the frame being drawn was read.
+    look_read: Option<std::time::Instant>,
+    /// When the mouse of the last frame presented was read.
+    look_in_flight: Option<std::time::Instant>,
     surface_config: Option<wgpu::SurfaceConfiguration>,
     /// A screenshot of the next presented frame was requested.
     capture_requested: bool,
@@ -489,10 +505,25 @@ pub struct Renderer {
     previous_submission: Option<wgpu::SubmissionIndex>,
 }
 
+/// What a frame cost, without its waits, and how long it waited.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct FrameCost {
+    /// The time the last frame waited: for the one before it to be presented
+    /// and for its own surface texture.
+    pub waited: std::time::Duration,
+    /// Finishing, submitting and presenting the frame before it, without the
+    /// time the present waited for the GPU.
+    pub handed_over: std::time::Duration,
+    /// The newest measurement of the GPU, where it can be measured.
+    pub gpu: Option<std::time::Duration>,
+}
+
 /// What the render thread measured of a frame handed to the submit thread;
 /// the rest comes back in its [`submit::Landing`].
 #[derive(Debug, Clone, Copy)]
 struct PendingPresent {
+    /// The wait for the frame before to be presented.
+    land_us: u32,
     acquire_us: u32,
     encode_us: u32,
 }

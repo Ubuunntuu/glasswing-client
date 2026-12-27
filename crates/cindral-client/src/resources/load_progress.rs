@@ -92,8 +92,8 @@ impl LoadProgress {
 /// How long the fade from the loading screen to the title screen takes.
 pub const FADE: Duration = Duration::from_millis(300);
 /// The loading screen stays at least this long once shown, so a fast start
-/// does not flash it for a single frame.
-pub const MINIMUM: Duration = Duration::from_millis(600);
+/// does not flash it for a single frame; the fade ([`FADE`]) comes on top.
+pub const MINIMUM: Duration = Duration::from_millis(200);
 
 /// What the window keeps about the loading screen.
 #[derive(Debug)]

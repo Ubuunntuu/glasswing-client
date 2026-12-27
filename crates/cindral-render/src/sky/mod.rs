@@ -39,6 +39,7 @@ mod vertex;
 use crate::frame_writes::FrameWrites;
 use std::ops::Range;
 
+use crate::side_by_side::side_by_side;
 use crate::{Camera, RenderEnvironment};
 use cindral_packext::sky::LayerFrame;
 use plan::{Blend, Image, Layer, Mesh, PlanInput, MAX_CUSTOM_LAYERS, MAX_LAYERS};
@@ -146,8 +147,9 @@ impl SkyRenderer {
             bind_group_layouts: &[Some(&layout)],
             immediate_size: 0,
         });
-        let pipelines =
-            Blend::ALL.map(|blend| gpu::pipeline(device, &pipeline_layout, &shader, format, blend));
+        let pipelines = side_by_side(&Blend::ALL, |blend| {
+            gpu::pipeline(device, &pipeline_layout, &shader, format, *blend)
+        });
 
         let (meshes, vertices) = MeshTable::build();
         let vertex_buffer = device.create_buffer(&wgpu::BufferDescriptor {

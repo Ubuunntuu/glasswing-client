@@ -9,6 +9,7 @@ use wgpu::util::DeviceExt;
 use super::{GpuMeshPass, DEPTH_FORMAT, OVERLAY_ATTRIBUTES, TERRAIN_ATTRIBUTES};
 use crate::items::placed_layout;
 use crate::overlay::OverlayVertex;
+use crate::side_by_side::finish;
 
 const CHUNK_ATTRIBUTES: [wgpu::VertexAttribute; 4] =
     wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x2, 2 => Uint16x2, 3 => Uint32];
@@ -23,6 +24,7 @@ pub(super) const TERRAIN_WGSL: &str = concat!(
 
 /// Pipeline settings that differ between the opaque and transparent terrain
 /// passes. Both share the vertex entry point and bind group layout.
+#[derive(Clone, Copy)]
 pub(super) struct TerrainPipelineState {
     pub(super) label: &'static str,
     pub(super) fragment_entry: &'static str,
@@ -167,10 +169,16 @@ impl ChunkPipelines {
             let chunk = Some(LargeTextures(large_textures));
             create_terrain_pipeline(device, shader, layout, format, state, chunk)
         };
+        let (solid, cutout, transparent) = std::thread::scope(|scope| {
+            let solid = scope.spawn(|| build(TerrainPipelineState::solid()));
+            let cutout = scope.spawn(|| build(TerrainPipelineState::opaque()));
+            let transparent = build(TerrainPipelineState::transparent());
+            (finish(solid), finish(cutout), transparent)
+        });
         Self {
-            solid: build(TerrainPipelineState::solid()),
-            cutout: build(TerrainPipelineState::opaque()),
-            transparent: build(TerrainPipelineState::transparent()),
+            solid,
+            cutout,
+            transparent,
             format,
             large_textures,
         }
