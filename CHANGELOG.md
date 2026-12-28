@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.27 — 28 December 2026
+
+- Fixed: with the use button held, eating could stop until you let go and pressed again. When the server refreshes the item in your hand, the meal now starts again by itself, as in 1.8.9.
+- Fixed: you did not hear yourself drink a potion or milk.
+- A finished apple or drink leaves your hand at once, as in 1.8.9, instead of when the server confirms it.
+- Fixed: after a move to another server of a network, a quick right click could still use an item from the server before.
+- When a server kicks or moves you, the log now lists the last packets Cindral sent, without your chat messages and commands. This helps to find the cause of a kick such as "Invalid packet".
+
 ## 0.9.26 — 27 December 2026
 
 - Lower mouse delay with VSync. A frame now starts just before the screen refreshes instead of right after the last refresh, so it shows a newer mouse position. Measured on a 144 Hz screen: about 3 ms from reading the mouse to handing the frame to the screen, and about 14 ms with the new timing off, at the same frame rate.
