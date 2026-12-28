@@ -116,6 +116,18 @@ impl ParticleEngine {
             category: CueCategory::Players,
         }
     }
+
+    /// The `random.drink` cue of one sip at `at` (MCP `updateItemUse`), heard
+    /// on the same ticks as the bites of a meal.
+    pub fn sip_cue(&mut self, at: DVec3) -> SoundCue {
+        SoundCue {
+            name: "random.drink".into(),
+            pos: at.to_array(),
+            volume: 0.5,
+            pitch: self.rng().next_float() * 0.1 + 0.9,
+            category: CueCategory::Players,
+        }
+    }
 }
 
 #[cfg(test)]

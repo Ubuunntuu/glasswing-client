@@ -72,6 +72,13 @@ pub(super) fn close_window(game: &mut Game, window_id: u8, frames: &SyncSender<R
     publish_inventory(game, frames);
 }
 
+/// Ends the use of an item whose stack the server just replaced.
+fn note_held_stack(game: &mut Game) {
+    if game.windows.take_held_replaced() {
+        game.item_use.stack_replaced();
+    }
+}
+
 /// `Set Slot`.
 pub(super) fn set_slot(game: &mut Game, packet: SetSlot, frames: &SyncSender<RenderEvent>) {
     if packet.window_id == 0 {
@@ -79,6 +86,7 @@ pub(super) fn set_slot(game: &mut Game, packet: SetSlot, frames: &SyncSender<Ren
     }
     game.windows
         .apply_set_slot(packet.window_id, packet.slot, packet.item);
+    note_held_stack(game);
     sync_armor(game);
     publish_inventory(game, frames);
 }
@@ -102,6 +110,7 @@ fn note_popup(game: &mut Game, packet: &SetSlot) {
 pub(super) fn fill_window(game: &mut Game, packet: &WindowItems, frames: &SyncSender<RenderEvent>) {
     game.windows
         .apply_window_items(packet.window_id, &packet.items);
+    note_held_stack(game);
     sync_armor(game);
     publish_inventory(game, frames);
 }

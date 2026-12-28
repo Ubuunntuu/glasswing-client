@@ -59,6 +59,7 @@ pub(super) fn run(
     let mut queue = CommandQueue {
         ordered: VecDeque::new(),
         sender: Some(commands),
+        ..CommandQueue::default()
     };
     let mut next_tick = Instant::now();
     let mut ended: Option<ConnectionEnd> = None;
@@ -398,6 +399,7 @@ pub(super) fn handle_event(
         }
         GameEvent::Disconnected(end) => {
             tracing::warn!(%end, "the session ended");
+            queue.trail.log("disconnect");
             game.status = format!("ERROR {end}");
             game.status_data.status = game.status.clone();
             game.end = Some(end);

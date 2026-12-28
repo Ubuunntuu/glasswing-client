@@ -56,6 +56,7 @@ mod state;
 #[cfg(test)]
 mod tests;
 mod tick;
+mod trail;
 mod view;
 
 pub(crate) use hud::hud_after;

@@ -25,6 +25,7 @@ use cindral_protocol::packets::play::clientbound::{
 use cindral_world::World;
 use glam::DVec3;
 
+use super::inventory::sync_armor;
 use super::wire::VELOCITY_UNITS;
 use crate::game::abilities::{apply_mode_rules, set_gamemode};
 use crate::game::commands::{command_of, CommandQueue};
@@ -339,7 +340,13 @@ pub(super) fn respawn(game: &mut Game, packet: &Respawn, frames: &SyncSender<Ren
     // sync tells the server the slot if it was not 0.
     game.hotbar.selected = 0;
     game.hotbar.applied = 0;
-    game.windows.set_selected_slot(0);
+    // That inventory is empty until the server fills it, no window is open
+    // and nothing is in use: a click right after a proxy moved the player
+    // must not name an item of the server before.
+    game.windows = WindowManager::new();
+    game.item_use.finish();
+    sync_armor(game);
+    publish_inventory(game, frames);
     // The server keeps the chunks of the dimension, so only a change
     // of the dimension replaces the world.
     let dimension = packet.dimension as i8;

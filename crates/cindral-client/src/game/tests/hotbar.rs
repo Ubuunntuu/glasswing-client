@@ -545,6 +545,27 @@ fn a_respawn_goes_back_to_slot_zero_and_tells_the_server_once() {
     assert_eq!(slots_in(&queue), [0], "once, at the next sync");
 }
 
+#[test]
+fn a_respawn_empties_the_hands_and_ends_the_use() {
+    // Regression: a click right after a proxy moved the player named an item
+    // of the server before.
+    let mut game = placed_game();
+    let mut queue = CommandQueue::default();
+    let (frames, _received) = mpsc::sync_channel(16);
+    game.windows.apply_set_slot(0, 36, wire_item(276, 0));
+    game.controls.input.use_item = true;
+    run_ticks(&mut game, &mut queue, 2);
+    assert!(game.item_use.is_using());
+    queue.ordered.clear();
+    handle_net(&mut game, respawn_event(), &mut queue, &frames);
+    assert!(!game.item_use.is_using());
+    assert_eq!(game.windows.selected_item(), None);
+    place_after_respawn(&mut game, &mut queue, &frames);
+    run_ticks(&mut game, &mut queue, 8);
+    let used = |command: &ClientCommand| matches!(command, ClientCommand::UseItem { .. });
+    assert!(!commands(&queue).iter().any(|command| used(command)));
+}
+
 /// The server places the new player, as it does after a respawn.
 fn place_after_respawn(
     game: &mut Game,

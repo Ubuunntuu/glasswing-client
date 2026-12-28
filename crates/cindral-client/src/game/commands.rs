@@ -11,6 +11,7 @@ use cindral_protocol::PlayServerbound;
 use tokio::sync::mpsc::error::TrySendError;
 use tokio::sync::mpsc::Sender as CommandSender;
 
+use super::trail::{self, Trail};
 use crate::network::ClientCommand;
 
 /// The commands that could not be handed to the network thread yet.
@@ -30,6 +31,8 @@ pub(super) struct CommandQueue {
     /// The commands in the order they were queued.
     pub(super) ordered: VecDeque<ClientCommand>,
     pub(super) sender: Option<CommandSender<PlayServerbound>>,
+    /// The last commands that left, for the log.
+    pub(super) trail: Trail,
 }
 
 /// The commands the queue holds before the game loop stops ticking. The
@@ -81,10 +84,12 @@ impl CommandQueue {
             return;
         };
         while let Some(command) = self.ordered.pop_front() {
+            let line = trail::line(&command);
             if let Err(command) = try_send(sender, command) {
                 self.ordered.push_front(command);
                 break;
             }
+            self.trail.note(line);
         }
     }
 }

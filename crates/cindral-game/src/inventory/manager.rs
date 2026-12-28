@@ -19,6 +19,7 @@ use super::space::ClickSpace;
 use super::stack::{from_wire, same_item, to_wire};
 use super::transactions::{Confirmation, Snapshot, Transactions};
 use super::view::{ContainerView, HorseWindow, WindowView};
+use crate::item_use::UseAction;
 
 /// The armour slot of a horse window (`ContainerHorseInventory`, slot 1).
 const HORSE_ARMOR_SLOT: usize = 1;
@@ -79,7 +80,15 @@ pub struct WindowManager {
     action_counter: i16,
     selected_slot: u8,
     shift_reference: Option<ItemStack>,
+    /// Whether the server wrote the selected hotbar slot since
+    /// [`Self::take_held_replaced`].
+    held_replaced: bool,
 }
+
+/// The bowl a soup leaves, the bottle of a potion and the bucket of the milk.
+const BOWL: i16 = 281;
+const GLASS_BOTTLE: i16 = 374;
+const BUCKET: i16 = 325;
 
 impl WindowManager {
     /// Creates a new window manager with an empty inventory.
@@ -95,7 +104,7 @@ impl WindowManager {
     pub fn apply_window_items(&mut self, window_id: u8, items: &[ItemStack]) {
         if window_id == 0 {
             for (i, item) in items.iter().enumerate().take(PLAYER_SLOT_COUNT) {
-                self.inventory.set_slot(i, from_wire(item.clone()));
+                self.write_player_slot(i, from_wire(item.clone()));
             }
         } else if let Some(container) = self.container.as_mut().filter(|c| c.window_id == window_id)
         {
@@ -109,6 +118,7 @@ impl WindowManager {
                 match resolve_container_slot(i, own) {
                     Some(SlotTarget::Container(idx)) => container.container_slots[idx] = value,
                     Some(SlotTarget::Player(idx)) => {
+                        self.held_replaced |= idx == HOTBAR_START + usize::from(self.selected_slot);
                         self.inventory.set_slot(idx, value);
                     }
                     None => {}
@@ -133,7 +143,7 @@ impl WindowManager {
             return;
         };
         if window_id == 0 {
-            self.inventory.set_slot(slot, value);
+            self.write_player_slot(slot, value);
         } else if let Some(container) = self
             .container
             .as_mut()
@@ -148,10 +158,51 @@ impl WindowManager {
                     }
                 }
                 Some(SlotTarget::Player(idx)) => {
-                    self.inventory.set_slot(idx, value);
+                    self.write_player_slot(idx, value);
                 }
                 None => {}
             }
+        }
+    }
+
+    /// Writes a slot of the player window for the server.
+    fn write_player_slot(&mut self, index: usize, value: Option<ItemStack>) {
+        self.held_replaced |= index == HOTBAR_START + usize::from(self.selected_slot);
+        self.inventory.set_slot(index, value);
+    }
+
+    /// Whether the server wrote the selected hotbar slot since the last call.
+    pub fn take_held_replaced(&mut self) -> bool {
+        std::mem::take(&mut self.held_replaced)
+    }
+
+    /// What a finished meal or drink leaves in the hand (MCP
+    /// `Item.onItemUseFinish`, which runs on the client too): one item less;
+    /// a bowl for a soup, a bottle or a bucket for the last drink. Creative
+    /// keeps its drinks. The server's `Set Slot` comes a tick later, so a
+    /// meal begun in between would name the old count.
+    pub fn finish_use(&mut self, action: UseAction, creative: bool) {
+        let Some(id) = self.selected_item().map(|stack| stack.item_id) else {
+            return;
+        };
+        let left = match (action, id) {
+            (UseAction::Block | UseAction::Bow, _) => return,
+            (UseAction::Eat, 282 | 413) => Some(BOWL),
+            (UseAction::Eat, _) => None,
+            (UseAction::Drink, _) if creative => return,
+            (UseAction::Drink, 335) => Some(BUCKET),
+            (UseAction::Drink, _) => Some(GLASS_BOTTLE),
+        };
+        self.shrink_selected();
+        if let (None, Some(item_id)) = (self.selected_item(), left) {
+            let index = HOTBAR_START + usize::from(self.selected_slot);
+            let rest = ItemStack {
+                item_id,
+                stack_size: 1,
+                damage: 0,
+                nbt: None,
+            };
+            self.inventory.set_slot(index, Some(rest));
         }
     }
 
@@ -692,6 +743,35 @@ mod tests {
         assert_eq!(wm.hotbar()[0], Some(stack(1, 64)));
         assert_eq!(wm.hotbar()[8], Some(diamond_sword()));
         assert_eq!(wm.inventory().slot(0), None);
+    }
+
+    #[test]
+    fn a_finished_meal_or_drink_leaves_what_vanilla_leaves() {
+        let after = |item: ItemStack, action, creative| {
+            let mut wm = WindowManager::new();
+            wm.apply_set_slot(0, 36, item);
+            wm.finish_use(action, creative);
+            wm.selected_item().cloned()
+        };
+        let (eat, drink) = (UseAction::Eat, UseAction::Drink);
+        assert_eq!(after(stack(322, 3), eat, false), Some(stack(322, 2)));
+        assert_eq!(after(stack(322, 1), eat, false), None);
+        assert_eq!(after(stack(282, 1), eat, false), Some(stack(281, 1)));
+        assert_eq!(after(stack(373, 1), drink, false), Some(stack(374, 1)));
+        assert_eq!(after(stack(335, 1), drink, false), Some(stack(325, 1)));
+        assert_eq!(after(stack(373, 1), drink, true), Some(stack(373, 1)));
+    }
+
+    #[test]
+    fn only_a_write_to_the_held_slot_replaces_the_held_stack() {
+        let mut wm = WindowManager::new();
+        wm.apply_set_slot(0, 37, stack(1, 64));
+        assert!(!wm.take_held_replaced());
+        wm.apply_set_slot(0, 36, stack(1, 64));
+        assert!(wm.take_held_replaced());
+        assert!(!wm.take_held_replaced());
+        wm.apply_window_items(0, &vec![ItemStack::EMPTY; 45]);
+        assert!(wm.take_held_replaced());
     }
 
     #[test]

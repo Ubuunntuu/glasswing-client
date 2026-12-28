@@ -4,7 +4,10 @@
 //! animations.
 
 use cindral_game::combat::HitStar;
+use std::sync::mpsc::SyncSender;
+
 use cindral_game::entity::{EntityFlags, EntityId, EntityItem, EntityKind, EntityStore};
+use cindral_game::gamemode::GameMode;
 use cindral_game::nbt::Nbt;
 use cindral_game::particles::FireworkExplosion;
 use cindral_game::ServerCorrection;
@@ -20,7 +23,9 @@ use glam::DVec3;
 
 use super::wire;
 use crate::game::combat;
-use crate::game::particles::spawn_status_particles;
+use crate::game::messages::RenderEvent;
+use crate::game::particles::{spawn_status_particles, take_bite};
+use crate::game::publish::publish_inventory;
 use crate::game::state::Game;
 use crate::profiles::profile_from_properties;
 
@@ -464,11 +469,21 @@ fn note_hurt(game: &mut Game, entity: i32) {
 
 /// `Entity Status`: the end of an item use, hurts, deaths and their
 /// particles.
-pub(super) fn apply_entity_status(game: &mut Game, packet: &EntityStatus) {
+pub(super) fn apply_entity_status(
+    game: &mut Game,
+    packet: &EntityStatus,
+    frames: &SyncSender<RenderEvent>,
+) {
     // MCP `EntityPlayer.handleStatusUpdate`: 9 finishes the use of
     // the item; 2 and 3 hurt and kill an entity.
     if packet.status == ITEM_USE_FINISHED && packet.entity_id == game.entity_id {
-        game.item_use.finish();
+        if let Some(view) = game.item_use.view() {
+            take_bite(game, view.action);
+            let creative = game.gamemode == GameMode::Creative;
+            game.windows.finish_use(view.action, creative);
+            game.item_use.finish();
+            publish_inventory(game, frames);
+        }
     }
     // `handleStatusUpdate(2)` of the local player: the hurt shake of the
     // camera and the resistance that flashes the hearts.

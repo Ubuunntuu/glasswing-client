@@ -128,7 +128,7 @@ pub(super) fn spawn_mob_particles(game: &mut Game) {
     }
 }
 
-/// The crumbs of the local player's own meal (MCP
+/// The crumbs and sounds of the local player's own meal or drink (MCP
 /// `EntityPlayer.updateItemUse`): the stored entities make theirs in
 /// `spawn_mob_particles`, but the local body is not stored, so its use state
 /// comes from `item_use`.
@@ -136,7 +136,22 @@ pub(super) fn spawn_local_crumbs(game: &mut Game) {
     let Some(view) = game.item_use.view() else {
         return;
     };
-    if view.action != UseAction::Eat || !is_bite_tick(view.count as u32) {
+    if is_bite_tick(view.count as u32) {
+        take_bite(game, view.action);
+    }
+}
+
+/// One bite or sip of the local player (`EntityPlayer.updateItemUse`), during
+/// the use and once more when the server ends it.
+pub(super) fn take_bite(game: &mut Game, action: UseAction) {
+    if action == UseAction::Drink {
+        if let Some(state) = game.state.as_mut() {
+            let cue = game.particles.sip_cue(state.position());
+            state.queue_sound_cues([cue]);
+        }
+        return;
+    }
+    if action != UseAction::Eat {
         return;
     }
     let (Some(filter), Some(state), Some(food)) = (

@@ -238,6 +238,9 @@ struct InUse {
     action: UseAction,
     /// Ticks since the use started (MCP `maxUseDuration - itemInUseCount`).
     used_ticks: u32,
+    /// Whether the server wrote the slot since: the stack there is another
+    /// one, even with the same item in it.
+    replaced: bool,
 }
 
 impl InUse {
@@ -245,7 +248,8 @@ impl InUse {
     /// `EntityPlayer.onUpdate` compares the stack identity; a changed slot
     /// or a replaced stack ends the use).
     fn matches(&self, slot: u8, item: Option<&ItemStack>) -> bool {
-        self.slot == slot
+        !self.replaced
+            && self.slot == slot
             && item.is_some_and(|item| item.item_id == self.item_id && item.damage == self.damage)
     }
 }
@@ -333,6 +337,18 @@ impl ItemUse {
     /// (`Entity Status` 9, MCP `EntityPlayer.handleStatusUpdate`).
     pub fn finish(&mut self) {
         self.using = None;
+    }
+
+    /// The server wrote the slot in the hand (`Set Slot`, `Window Items`).
+    ///
+    /// Vanilla puts a new stack object there, so `EntityPlayer.onUpdate` ends
+    /// the use at the next tick even when the item is the same, and the held
+    /// button starts it again. Without this an apple the server handed out
+    /// again was held to the mouth forever: the server had stopped eating.
+    pub fn stack_replaced(&mut self) {
+        if let Some(using) = self.using.as_mut() {
+            using.replaced = true;
+        }
     }
 
     /// Runs one tick of the use button.
@@ -488,6 +504,7 @@ impl ItemUse {
                 damage: item.damage,
                 action,
                 used_ticks: 0,
+                replaced: false,
             });
         }
     }

@@ -275,6 +275,85 @@ fn the_local_player_eating_bites_out_loud() {
 }
 
 #[test]
+fn a_drink_is_heard_on_the_ticks_of_a_bite() {
+    // Regression: `random.drink` was never played.
+    let mut game = game_on_floor_with(BlockState::AIR);
+    game.windows.apply_set_slot(0, 36, wire_item(373, 8194));
+    game.controls.input.use_item = true;
+    let mut queue = CommandQueue::default();
+    click_use(&mut game, &mut queue);
+    let mut sips = 0;
+    for _ in 0..40 {
+        spawn_local_crumbs(&mut game);
+        let cues = game.state.as_mut().unwrap().drain_sound_cues();
+        assert!(cues.iter().all(|c| c.name != "random.eat"));
+        sips += cues.iter().filter(|c| c.name == "random.drink").count();
+        run_use(&mut game, &mut queue);
+    }
+    assert_eq!(sips, 6);
+}
+
+/// Regression: with the button held, a golden apple the server handed out
+/// again (`Set Slot`, `Window Items`) stayed at the mouth until the button was
+/// let go. Vanilla ends the use and starts it again with a new packet.
+#[test]
+fn a_held_button_eats_again_after_the_server_replaced_the_stack() {
+    let mut game = game_on_floor_with(BlockState::AIR);
+    let (frames, _received) = mpsc::sync_channel(32);
+    game.windows.apply_set_slot(0, 36, wire_item(322, 0));
+    game.windows.take_held_replaced();
+    game.controls.input.use_item = true;
+    let mut queue = CommandQueue::default();
+    click_use(&mut game, &mut queue);
+    let uses = |queue: &CommandQueue| {
+        commands(queue)
+            .iter()
+            .filter(|command| matches!(command, ClientCommand::UseItem { .. }))
+            .count()
+    };
+    let step = |game: &mut Game, queue: &mut CommandQueue| {
+        run_use(game, queue);
+        let held = game.windows.selected_item().cloned();
+        game.item_use.settle(game.hotbar.selected, held.as_ref());
+    };
+    for _ in 0..10 {
+        step(&mut game, &mut queue);
+    }
+    assert_eq!(uses(&queue), 1);
+    let again = PlayEvent::SetSlot(cindral_protocol::packets::play::clientbound::SetSlot {
+        window_id: 0,
+        slot: 36,
+        item: wire_item(322, 0),
+    });
+    handle_net(&mut game, again, &mut queue, &frames);
+    step(&mut game, &mut queue);
+    assert!(!game.item_use.is_using());
+    step(&mut game, &mut queue);
+    assert!(game.item_use.is_using());
+    assert_eq!(uses(&queue), 2);
+}
+
+#[test]
+fn a_finished_apple_leaves_the_stack_before_the_server_says_so() {
+    let mut game = game_on_floor_with(BlockState::AIR);
+    game.entity_id = 7;
+    let mut apples = wire_item(322, 0);
+    apples.stack_size = 3;
+    game.windows.apply_set_slot(0, 36, apples);
+    game.controls.input.use_item = true;
+    let mut queue = CommandQueue::default();
+    click_use(&mut game, &mut queue);
+    let (frames, _received) = mpsc::sync_channel(8);
+    let status =
+        PlayEvent::EntityStatus(cindral_protocol::packets::play::clientbound::EntityStatus {
+            entity_id: 7,
+            status: 9,
+        });
+    handle_net(&mut game, status, &mut queue, &frames);
+    assert_eq!(game.windows.selected_item().map(|s| s.stack_size), Some(2));
+}
+
+#[test]
 fn the_server_finishing_the_meal_ends_the_use() {
     let mut game = game_on_floor_with(BlockState::AIR);
     game.vitals.food = 10.0;

@@ -127,6 +127,7 @@ fn apply_net_event(
     game.hud_view.observe(&event, game.entity_id);
     match event {
         PlayEvent::JoinGame(info) => {
+            queue.trail.log("join");
             player::join_game(game, &info, frames);
             game.cui.join(queue);
         }
@@ -181,7 +182,12 @@ fn apply_net_event(
         PlayEvent::MultiBlockChange(packet) => world::change_blocks(game, &packet),
         PlayEvent::UpdateHealth(packet) => player::update_health(game, &packet),
         PlayEvent::HeldItemChange(slot) => player::change_held_item(game, slot),
-        PlayEvent::Respawn(packet) => player::respawn(game, &packet, frames),
+        PlayEvent::Respawn(packet) => {
+            // A proxy that a server kicked the player from moves it with this
+            // packet and gives the reason in the chat only.
+            queue.trail.log("respawn or server switch");
+            player::respawn(game, &packet, frames);
+        }
         PlayEvent::EntityTeleport(packet) => entities::teleport_entity(game, &packet),
         PlayEvent::EntityEquipment(packet) => entities::equip_entity(game, &packet),
         PlayEvent::SpawnPlayer(packet) => entities::spawn_player(game, &packet),
@@ -204,7 +210,7 @@ fn apply_net_event(
         PlayEvent::EntityVelocity(packet) => entities::set_entity_velocity(game, &packet),
         PlayEvent::EntityMetadata(packet) => entities::apply_entity_metadata(game, &packet),
         PlayEvent::AttachEntity(packet) => entities::attach_entity(game, &packet),
-        PlayEvent::EntityStatus(packet) => entities::apply_entity_status(game, &packet),
+        PlayEvent::EntityStatus(packet) => entities::apply_entity_status(game, &packet, frames),
         PlayEvent::Animation(packet) => entities::play_animation(game, &packet),
         PlayEvent::UseBed(bed) => entities::put_to_bed(game, &bed),
         PlayEvent::SpawnPosition(packet) => {
