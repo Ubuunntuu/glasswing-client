@@ -650,10 +650,11 @@ fn slipperiness(state: BlockState) -> f32 {
 
 /// The block the friction is read from: the one under the feet, at
 /// `(floor(x), floor(minY) - 1, floor(z))` (MCP `EntityLivingBase.java:1603`).
+/// A server can put the player at any height, so it wraps like in Java.
 fn block_below_feet<S: BlockSource + ?Sized>(player: &Player, world: &S) -> BlockState {
     world.block(
         player.position.x.floor() as i32,
-        player.position.y.floor() as i32 - 1,
+        (player.position.y.floor() as i32).wrapping_sub(1),
         player.position.z.floor() as i32,
     )
 }
