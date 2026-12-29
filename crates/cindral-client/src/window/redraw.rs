@@ -630,7 +630,15 @@ impl App {
         renderer.set_debug_lines(&self.debug_lines());
         // The mods menu blurs the game behind it to keep the focus on itself.
         let blur = mods_menu::background_blur(self.screen, &self.menu);
-        renderer.set_background_blur(blur);
+        let screen = cindral_ui::Rect::new(0.0, 0.0, width as f32, height as f32);
+        let pane = (blur > 0.0)
+            .then(|| self.menu.mods_glass(screen))
+            .flatten()
+            .map(|(rect, radius)| cindral_render::GlassPane {
+                rect: [rect.x, rect.y, rect.width, rect.height],
+                radius,
+            });
+        renderer.set_background_blur(blur, pane);
         // The Motion Blur mod: the settings cost nothing while they are the same.
         renderer.set_motion_blur(self.mods.motion_blur());
         renderer.set_color_enhancement(if self.world_visible() {

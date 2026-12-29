@@ -37,6 +37,9 @@ pub struct LegacyAnimations {
     pub equip: bool,
     /// The 1.7 glide of the view when sneaking ([`SneakCamera`]).
     pub sneak_camera: bool,
+    /// The deeper, slower drop of the view of modern versions
+    /// ([`ModernSneakCamera`]); it wins over `sneak_camera`.
+    pub modern_sneak_camera: bool,
     /// The 1.7 place of a flat item in the first-person hand.
     pub item_position: bool,
     /// The 1.7 blocking pose and held items of the players seen from outside.
@@ -144,6 +147,47 @@ impl SneakCamera {
     }
 }
 
+/// How far the eyes of a crouching player sink in modern versions: from 1.62
+/// to 1.27 blocks above the feet.
+const MODERN_SNEAK_DROP: f32 = 1.62 - 1.27;
+
+/// The share of the remaining way the modern camera moves each tick.
+const MODERN_SNEAK_EASE: f32 = 0.5;
+
+/// The drop of the view of a sneaking player as modern versions show it: the
+/// camera covers half of the remaining way to the new eye height every tick.
+///
+/// Only the picture moves. The 1.8 eye still aims, so what the player hits
+/// and what the server is told do not change.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct ModernSneakCamera {
+    previous: f32,
+    current: f32,
+}
+
+impl ModernSneakCamera {
+    /// Advances the drop by one tick, `sneaking` being the state of the tick.
+    pub fn tick(&mut self, sneaking: bool) {
+        self.previous = self.current;
+        let target = if sneaking { MODERN_SNEAK_DROP } else { 0.0 };
+        self.current += (target - self.current) * MODERN_SNEAK_EASE;
+    }
+
+    /// What to add to the height of a 1.8 eye to put it where a modern
+    /// version has it: `at_end` is the end of the last tick, otherwise its
+    /// start.
+    #[must_use]
+    pub fn eye_correction(&self, sneaking: bool, at_end: bool) -> f64 {
+        let vanilla = if sneaking {
+            SNEAKING_EYE_HEIGHT_OFFSET
+        } else {
+            0.0
+        };
+        let drop = if at_end { self.current } else { self.previous };
+        f64::from(vanilla - drop)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -164,6 +208,7 @@ mod tests {
             !off.block_hit
                 && !off.equip
                 && !off.sneak_camera
+                && !off.modern_sneak_camera
                 && !off.item_position
                 && !off.third_person
         );
@@ -196,6 +241,28 @@ mod tests {
         camera.tick(true);
         assert!((camera.drop(true) - 0.08).abs() < 1e-6, "and stays there");
         assert!(camera.eye_correction(true, true).abs() < 1e-6);
+    }
+
+    #[test]
+    fn the_modern_view_halves_the_way_each_tick_and_settles_at_1_27() {
+        let mut camera = ModernSneakCamera::default();
+        let eye = |camera: &ModernSneakCamera, sneaking: bool, at_end: bool| {
+            crate::physics::eye_height(sneaking) + camera.eye_correction(sneaking, at_end)
+        };
+        camera.tick(true);
+        assert!((eye(&camera, true, false) - 1.62).abs() < 1e-6, "no jump");
+        assert!((eye(&camera, true, true) - 1.445).abs() < 1e-6);
+        for _ in 0..30 {
+            camera.tick(true);
+        }
+        assert!((eye(&camera, true, true) - 1.27).abs() < 1e-6);
+        camera.tick(false);
+        assert!((eye(&camera, false, false) - 1.27).abs() < 1e-6, "no jump");
+        assert!((eye(&camera, false, true) - 1.445).abs() < 1e-6);
+        for _ in 0..30 {
+            camera.tick(false);
+        }
+        assert!((eye(&camera, false, true) - 1.62).abs() < 1e-6);
     }
 
     #[test]

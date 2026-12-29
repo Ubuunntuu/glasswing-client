@@ -173,7 +173,7 @@ pub const DEFAULT_LOCALE: &str = "en_US";
 /// The brand Cindral announces on `MC|Brand` unless the player chose another
 /// one (spec §10; the vanilla client sends `vanilla`,
 /// `ClientBrandRetriever.getClientModName`).
-pub const DEFAULT_BRAND: &str = "cindral";
+pub const DEFAULT_BRAND: &str = "glasswing";
 
 impl Default for PlayOptions {
     fn default() -> Self {

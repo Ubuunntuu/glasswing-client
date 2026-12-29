@@ -14,7 +14,9 @@ use crate::modern::{draw_icon, fit_text, measure_text, Align};
 
 use super::layout::{item_rect, ModsLayout};
 use super::search::ALL_TAB;
-use super::style::{hover_level, Paint, ACCENT_HOVER, BAR, LABEL_SIZE, ON_ACCENT, PANEL};
+use super::style::{
+    hover_level, Paint, ACCENT_HOVER, DIVIDER, LABEL_SIZE, ON_ACCENT, SURFACE_1, SURFACE_3,
+};
 use super::view::ModsView;
 use super::ModsScreen;
 
@@ -24,8 +26,8 @@ const TAB_SIZE: f32 = 7.5;
 const COUNT_GAP: f32 = 4.0;
 /// Edge of the icon of the button.
 const ICON: f32 = 8.0;
-/// Height of the ember line over the open tab.
-const MARK: f32 = 2.0;
+/// Height of the line of light under the open tab.
+const MARK: f32 = 1.5;
 
 /// What the player did on the bar.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -45,15 +47,14 @@ impl ModsScreen {
         (lang, view, layout): (&Lang, &ModsView, &ModsLayout),
         active: usize,
     ) -> Option<BarAction> {
-        let scale = paint.scale;
-        // One pixel in, so the line around the panel stays visible.
-        let bar = Rect::new(
+        // A line parts the bar from the page; the glass runs through under both.
+        let line = Rect::new(
             layout.bar.x + 1.0,
-            layout.bar.y + 1.0,
+            layout.bar.bottom() - 1.0,
             layout.bar.width - 2.0,
-            layout.bar.height - 1.0,
+            1.0,
         );
-        ui.draw().notched_rect(bar, scale, BAR);
+        ui.draw().rect(line, DIVIDER);
         let logo = ui.menu_art().brand.logo;
         draw_logo(ui, logo, layout.brand, 1.0);
 
@@ -91,8 +92,7 @@ impl ModsScreen {
     }
 }
 
-/// One tab. The open one is cut out of the bar: it has the colour of the page
-/// under it and an ember line on top.
+/// One tab: a pill of brighter glass while open, with a line of light under it.
 fn draw_tab(
     ui: &mut Ui,
     paint: Paint<'_>,
@@ -101,12 +101,27 @@ fn draw_tab(
     (active, hovered): (bool, bool),
 ) {
     let scale = paint.scale;
-    if active {
-        let top = rect.y + 4.0 * scale;
-        let body = Rect::new(rect.x, top, rect.width, rect.bottom() - top + 1.0);
-        ui.draw().rect(body, with_opacity(PANEL, 2.0));
-        let mark = Rect::new(rect.x, top, rect.width, MARK * scale);
-        ui.draw().rect(mark, theme::ACCENT);
+    if active || hovered {
+        let inset = 5.5 * scale;
+        let body = Rect::new(
+            rect.x + 1.5 * scale,
+            rect.y + inset,
+            rect.width - 3.0 * scale,
+            rect.height - 2.0 * inset,
+        );
+        let fill = if active { SURFACE_3 } else { SURFACE_1 };
+        ui.draw().notched_rect(body, scale, fill);
+        if active {
+            let width = body.width * 0.4;
+            let mark = Rect::new(
+                body.x + (body.width - width) * 0.5,
+                rect.bottom() - MARK * scale,
+                width,
+                MARK * scale,
+            );
+            ui.draw()
+                .rounded_rect(mark, MARK * scale * 0.5, theme::ACCENT);
+        }
     }
     let ink = if active || hovered {
         theme::TEXT
@@ -120,7 +135,7 @@ fn draw_tab(
     let label = fit_text(paint.brand, label, TAB_SIZE * scale, room);
     let width = measure_text(paint.brand, &label, TAB_SIZE * scale);
     let left = rect.x + (rect.width - width - gap - count_width) * 0.5;
-    let middle = rect.y + rect.height * 0.5 + 2.0 * scale;
+    let middle = rect.y + rect.height * 0.5;
     paint.text(ui, &label, (left, middle), (TAB_SIZE, ink, Align::Left));
     let count_at = (left + width + gap, middle);
     let faint = with_opacity(theme::TEXT_MUTED, 0.75);

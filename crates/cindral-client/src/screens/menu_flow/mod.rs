@@ -66,6 +66,8 @@ pub enum MenuCommand {
     },
     /// Save the options and leave the program.
     Quit,
+    /// Show the other start menu and remember it.
+    SwitchTitleStyle,
     /// Show another screen.
     GoTo(Screen),
     /// Download and install the update the title screen offers.
@@ -402,6 +404,7 @@ impl MenuFlow {
                 page: Page::Language,
             },
             TitleOutcome::Quit => MenuCommand::Quit,
+            TitleOutcome::SwitchStyle => MenuCommand::SwitchTitleStyle,
         })
     }
 

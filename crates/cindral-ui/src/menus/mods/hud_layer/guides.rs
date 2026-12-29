@@ -12,7 +12,7 @@ use crate::menus::common::Gui;
 /// How close an edge must be to a guide line to count as on it, in GUI units.
 const TOLERANCE: f32 = 0.01;
 /// The colour of the guide lines: amber, which reads on the sky and on grass.
-const COLOR: Color = [1.0, 0.78, 0.25, 0.95];
+const COLOR: Color = [0.30, 0.90, 1.0, 0.95];
 /// Thickness of the guide lines, in physical pixels.
 const PIXELS: f32 = 2.0;
 

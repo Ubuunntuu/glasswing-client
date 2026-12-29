@@ -305,13 +305,14 @@ impl Renderer {
     /// Blurs the game behind the HUD and the UI (the mods menu) by `strength`,
     /// `0.0` (sharp) to `1.0` (fully blurred); a menu raises it over its
     /// opening to fade the blur in. The window calls this every frame; a frame
-    /// with any blur costs two extra full-screen copies and four
-    /// half-resolution passes, a sharp one costs nothing.
-    pub fn set_background_blur(&mut self, strength: f32) {
+    /// with any blur costs two extra full-screen copies and six
+    /// half-resolution passes, a sharp one costs nothing. With a `pane` only
+    /// that part of the screen is blurred, as frosted glass.
+    pub fn set_background_blur(&mut self, strength: f32, pane: Option<crate::GlassPane>) {
         self.background_blur = strength > 0.0;
         // A sharp frame does not read the strength.
         if self.background_blur {
-            self.scene_blur.set_strength(&self.writes, strength);
+            self.scene_blur.set_mix(&self.writes, strength, pane);
         }
     }
 

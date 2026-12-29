@@ -155,6 +155,7 @@ fn the_title_buttons_emit_their_commands() {
             },
         ),
         (layout.quit, MenuCommand::Quit),
+        (layout.switch, MenuCommand::SwitchTitleStyle),
     ];
     for (rect, expected) in cases {
         assert_eq!(click_on(&mut flow, Screen::Title, rect), Some(expected));

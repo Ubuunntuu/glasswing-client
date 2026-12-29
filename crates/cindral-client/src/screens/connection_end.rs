@@ -143,7 +143,7 @@ impl ConnectionEnd {
             (EndCause::Other(_), _) => "cindral.report.failed",
         };
         let mut report = format!(
-            "Cindral {}\n{}\n{}\n{}",
+            "Glasswing {}\n{}\n{}\n{}",
             env!("CARGO_PKG_VERSION"),
             lang.tr_args("cindral.report.server", &[&address.to_string()]),
             lang.tr(self.title_key()),
@@ -225,7 +225,7 @@ mod tests {
         });
         let report = ended.diagnostic(&address, &lang);
         assert!(report.contains("Server: play.example.org"));
-        assert!(report.contains("Server directed Cindral to: node.example.org:5886"));
+        assert!(report.contains("Server directed Glasswing to: node.example.org:5886"));
         assert!(report.contains("The server removed you from the game."));
         assert!(!report.contains("server supplied text"));
         assert!(!report.contains("protocol"));

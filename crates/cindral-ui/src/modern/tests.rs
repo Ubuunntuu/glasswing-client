@@ -71,7 +71,7 @@ fn button_draws_its_surface_and_brand_text() {
     let (_, commands) = frame(UiInput::default(), |ui| labelled(ui, true, None));
     assert!(matches!(
         commands[0],
-        DrawCommand::Rect { color, .. } if color == theme::SURFACE
+        DrawCommand::RoundedRect { color, .. } if color == theme::SURFACE
     ));
     let brand_text = commands.iter().any(|command| {
         matches!(command, DrawCommand::Text { text, style, .. }
@@ -126,7 +126,7 @@ fn hover_blends_surface_colour() {
             ModernButton::new(id, BUTTON, "x").show(ui, &FontAtlas::fallback(), 3.0, level)
         });
         match commands[0] {
-            DrawCommand::Rect { color, .. } => color,
+            DrawCommand::RoundedRect { color, .. } => color,
             _ => unreachable!("the surface is drawn first"),
         }
     };
@@ -152,12 +152,12 @@ fn vignette_covers_the_viewport() {
 }
 
 #[test]
-fn a_panel_has_its_corners_cut() {
+fn a_panel_has_round_corners() {
     let (_, commands) = frame(UiInput::default(), |ui| panel(ui, BUTTON, 3.0));
     assert!(matches!(
         commands[0],
-        DrawCommand::Rect { rect, color }
-            if rect.x == BUTTON.x + 3.0 && color == theme::SURFACE
+        DrawCommand::RoundedRect { rect, radius, color }
+            if rect == BUTTON && radius > 0.0 && color == theme::SURFACE
     ));
 }
 

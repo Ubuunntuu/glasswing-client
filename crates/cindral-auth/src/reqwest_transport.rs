@@ -10,7 +10,7 @@ use crate::{
     transport::{Body, HttpTransport, Request, Response},
 };
 
-const AGENT: &str = "Cindral";
+const AGENT: &str = "Glasswing";
 const TIMEOUT: Duration = Duration::from_secs(15);
 
 /// The production [`HttpTransport`].

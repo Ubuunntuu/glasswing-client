@@ -26,7 +26,11 @@ use crate::screens::Screen;
 use crate::world_view::WorldView;
 
 /// The version line of the title screen.
-pub(super) const VERSION_LINE: &str = concat!("Cindral ", env!("CARGO_PKG_VERSION"), " by AeroMV");
+pub(super) const VERSION_LINE: &str = concat!(
+    "Glasswing ",
+    env!("CARGO_PKG_VERSION"),
+    ", based on Cindral by AeroMV"
+);
 
 impl App {
     /// Hands a key to the UI of a menu screen; the screens read Escape and
@@ -77,6 +81,10 @@ impl App {
             MenuCommand::Quit => {
                 self.save_options();
                 event_loop.exit();
+            }
+            MenuCommand::SwitchTitleStyle => {
+                self.options.menu.toggle_title_style();
+                self.save_options();
             }
             // Leaving the connecting screen for the list cancels the attempt.
             MenuCommand::GoTo(Screen::ServerList) if self.screen == Screen::Connecting => {

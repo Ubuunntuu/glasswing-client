@@ -31,7 +31,7 @@ pub enum ThemeId {
     /// The 1.8 look, textured by the active resource packs.
     #[default]
     Vanilla,
-    /// Warm near-black flat controls with the ember-orange accent of Cindral.
+    /// The Glasswing look: clear glass controls with a cyan accent.
     Ember,
     /// Beveled purple controls over a dark backdrop.
     Amethyst,

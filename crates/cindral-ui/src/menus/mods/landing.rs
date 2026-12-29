@@ -9,9 +9,10 @@
 use cindral_core::lang::Lang;
 
 use crate::context::Ui;
+use crate::geom::Rect;
 use crate::icons::Icon;
 use crate::menus::common::Gui;
-use crate::menus::title::modern::wordmark::{draw_logo, draw_wordmark};
+use crate::menus::title::modern::wordmark::{draw_centred_wordmark, draw_logo};
 use crate::menus::title::modern::{lowered, scaled};
 use crate::text::FontAtlas;
 
@@ -42,7 +43,14 @@ impl ModsScreen {
         let logo = ui.menu_art().brand.logo;
         draw_logo(ui, logo, logo_box, logo_in);
         let name_scale = gui.scale * WORDMARK_SCALE;
-        draw_wordmark(ui, brand, layout.wordmark, name_scale, 1.0);
+        let screen = ui.viewport();
+        let band = Rect::new(
+            screen.x,
+            layout.wordmark.y,
+            screen.width,
+            layout.wordmark.height,
+        );
+        draw_centred_wordmark(ui, brand, band, name_scale, 1.0);
         let mods_id = ui.id("mods");
         let close_id = ui.id("close");
         let label = lang.tr("cindral.mods.button");

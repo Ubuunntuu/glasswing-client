@@ -15,6 +15,9 @@
 
 use crate::geom::Rect;
 
+/// Corner radius of the surfaces of the client's own screens, in GUI units.
+pub(crate) const CORNER_UNITS: f32 = 4.0;
+
 /// Straight-alpha RGBA colour, components in `0.0..=1.0`.
 pub type Color = [f32; 4];
 
@@ -372,48 +375,16 @@ impl DrawList {
         });
     }
 
-    /// Appends a rectangle with its corners cut by one square of `notch`
-    /// pixels, the pixel-art corner of Cindral's own screens. The parts never
-    /// overlap, so a translucent colour stays even.
-    pub fn notched_rect(&mut self, rect: Rect, notch: f32, color: Color) {
-        let cut = notched_step(rect, notch);
-        let inner = rect.width - 2.0 * cut;
-        self.rect(Rect::new(rect.x + cut, rect.y, inner, cut), color);
-        self.rect(
-            Rect::new(rect.x, rect.y + cut, rect.width, rect.height - 2.0 * cut),
-            color,
-        );
-        let last = rect.bottom() - cut;
-        self.rect(Rect::new(rect.x + cut, last, inner, cut), color);
+    /// Appends a rectangle with the soft corners of the client's own screens,
+    /// `unit` being the pixels of a GUI unit.
+    pub fn notched_rect(&mut self, rect: Rect, unit: f32, color: Color) {
+        self.rounded_rect(rect, unit * CORNER_UNITS, color);
     }
 
     /// Appends the edge of a [`Self::notched_rect`], `width` pixels thick,
     /// inwards.
-    pub fn notched_ring(&mut self, rect: Rect, notch: f32, width: f32, color: Color) {
-        let cut = notched_step(rect, notch);
-        let (across, down) = (rect.width - 2.0 * cut, rect.height - 2.0 * cut);
-        let (right, bottom) = (rect.right() - width, rect.bottom() - width);
-        for y in [rect.y, bottom] {
-            self.rect(Rect::new(rect.x + cut, y, across, width), color);
-        }
-        for x in [rect.x, right] {
-            self.rect(Rect::new(x, rect.y + cut, width, down), color);
-        }
-        // The two sides of each cut corner.
-        let side = cut - width;
-        if side <= 0.0 {
-            return;
-        }
-        for y in [rect.y + cut, rect.bottom() - cut - width] {
-            for x in [rect.x + width, rect.right() - cut - width] {
-                self.rect(Rect::new(x, y, cut, width), color);
-            }
-        }
-        for x in [rect.x + cut, rect.right() - cut - width] {
-            for y in [rect.y + width, rect.bottom() - cut] {
-                self.rect(Rect::new(x, y, width, side), color);
-            }
-        }
+    pub fn notched_ring(&mut self, rect: Rect, unit: f32, width: f32, color: Color) {
+        self.rounded_ring(rect, unit * CORNER_UNITS, width, color);
     }
 
     /// Appends a rectangle shaded from `top` to `bottom`.
@@ -493,16 +464,6 @@ impl DrawList {
             self.pop_clip();
         }
     }
-}
-
-/// The side of a cut corner: whole pixels, and never more than the shape holds.
-fn notched_step(rect: Rect, notch: f32) -> f32 {
-    notch
-        .round()
-        .max(1.0)
-        .min(rect.width * 0.5)
-        .min(rect.height * 0.5)
-        .max(0.0)
 }
 
 #[cfg(test)]

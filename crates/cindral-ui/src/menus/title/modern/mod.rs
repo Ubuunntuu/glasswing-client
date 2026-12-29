@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! The modern title screen (ADR-0056), Cindral's own design.
+//! The modern title screen (ADR-0056), the client's own design.
 //!
-//! Over a dusk landscape that drifts by (see `menus::dusk`): one column with the Cindral
-//! logo, the "CINDRAL" wordmark in the brand face and a tagline, then **Play**
-//! in the ember accent (it opens the server list), **Options** and **Quit**.
+//! Over streaks of light racing by (see `menus::warp`), all of it centred: the
+//! logo, the wordmark in the brand face and a tagline, then a glass card with
+//! **Play** in the accent (it opens the server list), **Options** and **Quit**.
 //! The version and the non-affiliation credit sit in the bottom corners.
 //!
 //! When the game starts the screen opens in stages (see [`Stage`]): the dark
@@ -33,27 +33,30 @@ use footer::draw_footer;
 use cindral_core::lang::Lang;
 
 use crate::context::Ui;
+use crate::draw::Color;
 use crate::geom::Rect;
 use crate::menus::common::Gui;
-use crate::menus::dusk::draw_dusk;
 use crate::menus::panorama::PanoramaView;
+use crate::menus::warp::draw_warp;
 use crate::modern::{draw_text, theme, Align, HoverFade, ModernButton};
 
 use super::{TitleInfo, TitleOutcome};
 
-/// How many vertical strips draw the shade behind the column.
-const SHADE_STRIPS: u32 = 64;
-/// Opacity of the shade at the left edge.
-const SHADE_STRENGTH: f32 = 0.55;
+/// The glass card behind the buttons, its edge and its corner radius in GUI
+/// units.
+const CARD: Color = [0.55, 0.82, 1.0, 0.075];
+const CARD_EDGE: Color = [0.78, 0.93, 1.0, 0.20];
+const CARD_RADIUS: f32 = 10.0;
 
 /// The buttons of the screen, in [`ModernTitle::fades`] order.
-const BUTTONS: [TitleOutcome; 3] = [
+const BUTTONS: [TitleOutcome; 4] = [
     TitleOutcome::Multiplayer,
     TitleOutcome::Options,
     TitleOutcome::Quit,
+    TitleOutcome::SwitchStyle,
 ];
 
-/// The modern title screen state: the clock of the landscape, the hover fades and the
+/// The modern title screen state: the clock of the background, the hover fades and the
 /// opening animation.
 #[derive(Debug, Clone, Default)]
 pub struct ModernTitle {
@@ -130,8 +133,14 @@ impl ModernTitle {
         let layout = modern_title_layout(viewport);
         let brand = info.brand_font;
         let time = self.ticks as f32 + info.partial_tick;
-        draw_dusk(ui, time, gui.scale);
-        left_shade(ui, viewport);
+        // Calm behind the lettering and the card.
+        let quiet = Rect::new(
+            layout.card.x,
+            layout.logo.y,
+            layout.card.width,
+            layout.card.bottom() - layout.logo.y,
+        );
+        draw_warp(ui, time, gui.scale, Some(quiet));
 
         let elapsed = self.intro_elapsed(info.partial_tick);
         let logo = LOGO.at(elapsed);
@@ -145,22 +154,30 @@ impl ModernTitle {
         let logo_box = lowered(layout.logo, LOGO_RISE, gui.scale, logo);
         let logo_box = scaled(logo_box, LOGO_START_SCALE + (1.0 - LOGO_START_SCALE) * logo);
         wordmark::draw_logo(ui, art.logo, logo_box, logo);
-        wordmark::draw_wordmark(ui, brand, layout.wordmark, gui.scale, WORD.at(elapsed));
+        wordmark::draw_centred_wordmark(ui, brand, layout.wordmark, gui.scale, WORD.at(elapsed));
         draw_text(
             ui,
             brand,
             lang.tr("cindral.title.tagline"),
             (
-                layout.tagline.x,
+                layout.tagline.x + layout.tagline.width * 0.5,
                 layout.tagline.y + layout.tagline.height * 0.5,
             ),
             (
                 theme::TEXT_SIZE_SMALL * gui.scale,
                 theme::with_opacity(theme::TEXT_MUTED, chrome),
-                Align::Left,
+                Align::Center,
             ),
         );
         draw_footer(ui, brand, &gui, lang, info.version, chrome);
+
+        // The card comes in with the first button.
+        let card = lowered(layout.card, BUTTON_RISE, gui.scale, play_in);
+        let radius = CARD_RADIUS * gui.scale;
+        ui.draw()
+            .rounded_rect(card, radius, theme::with_opacity(CARD, play_in));
+        let edge = theme::with_opacity(CARD_EDGE, play_in);
+        ui.draw().rounded_ring(card, radius, 1.0, edge);
 
         ui.push_id("modern_title");
         let levels = self.fades.map(|fade| fade.level(info.partial_tick));
@@ -175,10 +192,14 @@ impl ModernTitle {
             .with_alpha(options_in);
         let quit =
             ModernButton::new(ui.id("quit"), quit_rect, lang.tr("menu.quit")).with_alpha(quit_in);
+        let switch_id = ui.id("switch");
+        let switch_label = lang.tr("cindral.title.switch.classic");
+        let switch = ModernButton::new(switch_id, layout.switch, switch_label).with_alpha(chrome);
         let responses = [
             play.show(ui, brand, gui.scale, levels[0]),
             options.show(ui, brand, gui.scale, levels[1]),
             quit.show(ui, brand, gui.scale, levels[2]),
+            switch.show(ui, brand, gui.scale, levels[3]),
         ];
         ui.pop_id();
 
@@ -194,23 +215,5 @@ impl ModernTitle {
             .zip(responses)
             .find_map(|(outcome, response)| response.clicked.then_some(outcome));
         (outcome, None)
-    }
-}
-
-/// Darkens the left part of `viewport`, strongest at the edge and fading to
-/// nothing, so the column reads over the sky.
-fn left_shade(ui: &mut Ui, viewport: Rect) {
-    let width = viewport.width * layout::SHADE_SHARE;
-    let strip = width / SHADE_STRIPS as f32;
-    for index in 0..SHADE_STRIPS {
-        let t = (index as f32 + 0.5) / SHADE_STRIPS as f32;
-        // Ease out, so the shade does not end on a visible edge.
-        let alpha = SHADE_STRENGTH * (1.0 - t) * (1.0 - t);
-        // Whole-pixel edges that meet exactly: overlapping strips would
-        // draw darker seams.
-        let left = (viewport.x + index as f32 * strip).round();
-        let right = (viewport.x + (index + 1) as f32 * strip).round();
-        let rect = Rect::new(left, viewport.y, right - left, viewport.height);
-        ui.draw().rect(rect, [0.0, 0.0, 0.0, alpha]);
     }
 }

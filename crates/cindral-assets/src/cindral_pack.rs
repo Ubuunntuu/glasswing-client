@@ -30,7 +30,7 @@ use crate::resource_pack::{PackMetadata, ResourcePack};
 /// on disk, so no file can take its place.
 pub const ID: &str = "cindral:pvp";
 /// The name the player sees.
-pub const TITLE: &str = "Cindral PvP";
+pub const TITLE: &str = "Glasswing PvP";
 const DESCRIPTION: &str = "Clean blocks, low fire.\n\u{a7}6Built into Cindral";
 
 const TEXTURES: &str = "assets/minecraft/textures/";

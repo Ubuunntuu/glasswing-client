@@ -22,7 +22,7 @@ use crate::error::ClientError;
 pub fn run() -> Result<(), ClientError> {
     let cache = AssetCache::in_data_dir().map_err(|err| ClientError::Assets(err.to_string()))?;
     let cache = Arc::new(cache);
-    println!("Cindral Asset Setup");
+    println!("Glasswing Asset Setup");
     println!("Target cache: {}", cache.root().display());
 
     let runtime = tokio::runtime::Builder::new_current_thread()

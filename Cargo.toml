@@ -23,8 +23,8 @@ members = [
 [workspace.package]
 version = "0.9.27"
 edition = "2021"
-authors = ["Cindral contributors"]
-repository = "https://github.com/aeromv/cindral"
+authors = ["Cindral contributors", "Glasswing contributors"]
+repository = "https://github.com/Ubuunntuu/glasswing-client"
 license = "MIT OR Apache-2.0"
 
 [workspace.dependencies]

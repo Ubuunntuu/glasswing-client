@@ -31,7 +31,7 @@ use crate::modern::{Align, ModernButton, SliderDrag};
 use crate::text::FontAtlas;
 
 use super::hud_layer::{widget_rect, HudEditorOutcome, HudZones, Snap};
-use super::style::{hover_level, Paint, PANEL, PANEL_RIM};
+use super::style::{hover_level, Paint, PANEL_RIM, SOLID_PANEL};
 use super::view::{ModsOutcome, ModsView};
 use super::{ModsScreen, Page};
 
@@ -381,7 +381,7 @@ pub(super) fn draw_panel(ui: &mut Ui, rect: Rect, scale: f32) {
         rect.width - 2.0 * rim,
         rect.height - 2.0 * rim,
     );
-    ui.draw().notched_rect(inner, radius, PANEL);
+    ui.draw().notched_rect(inner, radius, SOLID_PANEL);
 }
 
 /// Draws the lines of the magnetic grid, one physical pixel thick.

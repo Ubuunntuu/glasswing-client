@@ -10,7 +10,7 @@ use crate::{error::AuthError, session::Session};
 
 /// Default Mojang session server.
 const DEFAULT_BASE_URL: &str = "https://sessionserver.mojang.com";
-const USER_AGENT: &str = "Cindral";
+const USER_AGENT: &str = "Glasswing";
 
 /// Tells the session server that this player is joining a server, so the
 /// server's later `hasJoined` check succeeds.

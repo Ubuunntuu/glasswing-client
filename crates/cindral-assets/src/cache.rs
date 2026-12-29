@@ -260,7 +260,7 @@ impl ObjectStore for AssetCache {
 }
 
 /// The folder of the client in the platform data directory.
-const APP_DIR: &str = "cindral";
+const APP_DIR: &str = "glasswing";
 
 /// The `cindral` folder of the platform data directory: where the options
 /// file lives next to the asset cache (`%APPDATA%\cindral` on Windows).

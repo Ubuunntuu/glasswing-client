@@ -413,7 +413,7 @@ fn menu_scene(
         flow.set_disconnected(&refused, &lang);
     }
     let context = MenuContext {
-        version: "Cindral",
+        version: "Glasswing",
         connect_stage: ConnectStage::LoggingIn,
         stats_revision: 1,
         stats_loading: false,
@@ -428,7 +428,7 @@ fn menu_scene(
         loading: (view == "loading").then_some(cindral_ui::menus::LoadingView {
             fraction: 0.62,
             step: "Reading textures",
-            version: "Cindral",
+            version: "Glasswing",
             opacity: 1.0,
         }),
         update: (view == "title-update")
@@ -487,7 +487,7 @@ fn sign_scene(
     ui.set_widgets_sheet(sheets.widgets);
     let mut screens = TextScreens::default();
     let lines = [
-        "Cindral".to_owned(),
+        "Glasswing".to_owned(),
         "\u{a7}cred \u{a7}lbold".to_owned(),
         "\u{a7}nunderlined".to_owned(),
         "\u{a7}9\u{a7}mstruck".to_owned(),

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! The Cindral logo and the "CINDRAL" wordmark of the modern title screen.
+//! The Cindral logo and the "TACHYON" wordmark of the modern title screen.
 //!
 //! The wordmark is set in the brand face with wide tracking, as in the logos
 //! of PvP clients. It is drawn letter by letter because the UI has no
@@ -13,7 +13,7 @@ use crate::modern::{draw_text, measure_text, theme, Align};
 use crate::text::FontAtlas;
 
 /// The product name of the wordmark.
-pub const WORDMARK: &str = "CINDRAL";
+pub const WORDMARK: &str = cindral_core::PRODUCT_WORDMARK;
 /// The wordmark letters are this many GUI units high.
 const WORDMARK_SIZE: f32 = 18.0;
 /// Extra space after each letter, as a fraction of the letter size.
@@ -33,6 +33,20 @@ pub(crate) fn draw_logo(ui: &mut Ui, logo: Option<SpriteSheet>, area: Rect, alph
     let src = sheet.sub(0, 0, sheet.width, sheet.height);
     ui.draw()
         .image(src, fit, theme::with_opacity(theme::TEXT, alpha));
+}
+
+/// [`draw_wordmark`] centred in `band` instead of starting at its left edge.
+pub(crate) fn draw_centred_wordmark(
+    ui: &mut Ui,
+    brand: &FontAtlas,
+    band: Rect,
+    scale: f32,
+    reveal: f32,
+) {
+    let size = WORDMARK_SIZE * scale;
+    let width = tracked_width(brand, size, size * TRACKING);
+    let left = (band.x + (band.width - width) * 0.5).round();
+    draw_wordmark(ui, brand, Rect { x: left, ..band }, scale, reveal);
 }
 
 /// Draws the tracked wordmark from the left edge of `band`, centred on its
@@ -66,7 +80,6 @@ fn letter_progress(reveal: f32, index: usize, letters: f32) -> f32 {
 }
 
 /// The width of the wordmark with `gap` after every letter but the last.
-#[cfg(test)]
 fn tracked_width(brand: &FontAtlas, size: f32, gap: f32) -> f32 {
     let letters = WORDMARK.chars().count() as f32;
     measure_text(brand, WORDMARK, size) + gap * (letters - 1.0)

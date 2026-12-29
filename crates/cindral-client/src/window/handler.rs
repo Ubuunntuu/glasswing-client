@@ -23,7 +23,7 @@ use crate::screens::Screen;
 
 /// The window title: the product name and the crate version, so a
 /// screenshot or a bug report tells the build at a glance.
-const WINDOW_TITLE: &str = concat!("Cindral ", env!("CARGO_PKG_VERSION"));
+const WINDOW_TITLE: &str = concat!("Glasswing ", env!("CARGO_PKG_VERSION"));
 
 impl ApplicationHandler for App {
     fn exiting(&mut self, _event_loop: &ActiveEventLoop) {
@@ -369,7 +369,7 @@ mod tests {
     fn window_title_is_product_name_and_version() {
         assert_eq!(
             WINDOW_TITLE,
-            format!("Cindral {}", env!("CARGO_PKG_VERSION"))
+            format!("Glasswing {}", env!("CARGO_PKG_VERSION"))
         );
     }
 }

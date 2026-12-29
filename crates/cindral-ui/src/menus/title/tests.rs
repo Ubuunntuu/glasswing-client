@@ -11,7 +11,7 @@ use crate::menus::{BrandArt, MenuArt};
 
 fn info(atlas: &FontAtlas, style: TitleStyle) -> TitleInfo<'_> {
     TitleInfo {
-        version: "Cindral test",
+        version: "Glasswing test",
         panorama: None,
         partial_tick: 0.0,
         style,
@@ -65,6 +65,7 @@ fn each_modern_button_reports_its_outcome() {
         (layout.play, TitleOutcome::Multiplayer),
         (layout.options, TitleOutcome::Options),
         (layout.quit, TitleOutcome::Quit),
+        (layout.switch, TitleOutcome::SwitchStyle),
     ] {
         let outcome = show(&mut screen, click_at(rect), TitleStyle::Modern);
         assert_eq!(outcome, Some(expected));

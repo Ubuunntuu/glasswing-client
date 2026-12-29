@@ -68,8 +68,8 @@ fn the_whole_card_is_the_switch_and_the_gear_keeps_its_own_clicks() {
 }
 
 #[test]
-fn the_switch_of_a_card_that_is_on_is_orange() {
-    let orange = |view: &ModsView| {
+fn the_switch_of_a_card_that_is_on_is_lit() {
+    let lit = |view: &ModsView| {
         let atlas = FontAtlas::fallback();
         let mut screen = on_list();
         frame(UiInput::default(), |ui| {
@@ -85,7 +85,7 @@ fn the_switch_of_a_card_that_is_on_is_orange() {
                 .commands()
                 .iter()
                 .filter(|c| {
-                    matches!(c, DrawCommand::Rect { rect, color }
+                    matches!(c, DrawCommand::RoundedRect { rect, color, .. }
                         if *color == crate::modern::theme::ACCENT
                             && rect.x > inside.x
                             && rect.right() < inside.right()
@@ -95,10 +95,10 @@ fn the_switch_of_a_card_that_is_on_is_orange() {
                 .count()
         })
     };
-    assert_eq!(orange(&view()), 0);
+    assert_eq!(lit(&view()), 0);
     let mut on = view();
     on.cards[0].enabled = true;
-    assert!(orange(&on) > 0);
+    assert!(lit(&on) > 0);
 }
 
 /// The dense rows stand side by side on a wide panel and never cross.

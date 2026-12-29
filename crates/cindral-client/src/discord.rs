@@ -21,21 +21,19 @@ use crate::screens::Screen;
 
 /// The Discord application that owns the card (created in the Developer Portal;
 /// the id is public, it appears in every Rich Presence payload). Its name is
-/// the game name Discord shows. `CINDRAL_DISCORD_APP` replaces it at build time.
-const APPLICATION_ID: &str = match option_env!("CINDRAL_DISCORD_APP") {
-    Some(id) => id,
-    None => "1574194134929903616",
-};
+/// the game name Discord shows. Glasswing has none yet, so no card is shown
+/// unless `GLASSWING_DISCORD_APP` gives an id at build time.
+const APPLICATION_ID: Option<&str> = option_env!("GLASSWING_DISCORD_APP");
 
 /// The large picture of the card; Discord fetches it from the URL itself.
 const LOGO_URL: &str =
-    "https://raw.githubusercontent.com/aeromv/cindral/main/.github/assets/logo.png";
+    "https://raw.githubusercontent.com/Ubuunntuu/glasswing-client/main/.github/assets/logo.png";
 
 /// The text shown when the pointer rests on the logo.
-const LOGO_TEXT: &str = concat!("Cindral ", env!("CARGO_PKG_VERSION"), " by AeroMV");
+const LOGO_TEXT: &str = concat!("Glasswing ", env!("CARGO_PKG_VERSION"));
 
-/// Where the button of the card leads: the website, which has the download.
-const DOWNLOAD_URL: &str = "https://cindral.aeromv.com";
+/// Where the button of the card leads: the project, which has the download.
+const DOWNLOAD_URL: &str = "https://github.com/Ubuunntuu/glasswing-client";
 
 /// How long the worker waits before it looks for Discord again after a failure.
 const RETRY_EVERY: Duration = Duration::from_secs(15);
@@ -172,11 +170,14 @@ impl Presence {
     #[must_use]
     pub fn spawn() -> Self {
         let (tx, rx) = crossbeam_channel::unbounded();
+        let Some(id) = APPLICATION_ID else {
+            return Self::with_sender(tx);
+        };
         let started = unix_now();
         let spawned = std::thread::Builder::new()
             .name("DiscordRpc".to_string())
             .spawn(move || {
-                let client = DiscordIpcClient::new(APPLICATION_ID);
+                let client = DiscordIpcClient::new(id);
                 run(&rx, &mut Ipc(client), started, (RETRY_EVERY, REFRESH_EVERY));
             });
         if let Err(e) = spawned {

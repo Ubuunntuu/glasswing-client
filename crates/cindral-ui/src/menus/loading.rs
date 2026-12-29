@@ -21,7 +21,7 @@ const GAP: f32 = 20.0;
 /// Margin of the corner texts, in GUI units.
 const MARGIN: f32 = 6.0;
 /// A flat background, a shade darker than the menus.
-const BACKGROUND: Color = [0.047, 0.044, 0.050, 1.0];
+const BACKGROUND: Color = [0.012, 0.018, 0.032, 1.0];
 /// The empty part of the bar.
 const TRACK: Color = [1.0, 1.0, 1.0, 0.09];
 

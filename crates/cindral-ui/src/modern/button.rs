@@ -10,12 +10,15 @@ use crate::text::FontAtlas;
 
 use super::text::{draw_text, measure_text, Align};
 use super::theme::{
-    mix, with_opacity, ACCENT, ACCENT_BRIGHT, DISABLED_OPACITY, HOVER_FADE_STEP, SPACING, SURFACE,
-    SURFACE_DISABLED, SURFACE_HOVER, TEXT, TEXT_SIZE_BODY,
+    mix, with_opacity, ACCENT, ACCENT_BRIGHT, DISABLED_OPACITY, HOVER_FADE_STEP, ON_ACCENT,
+    SPACING, SURFACE, SURFACE_DISABLED, SURFACE_HOVER, TEXT, TEXT_SIZE_BODY,
 };
 
 /// Share of the button height the icon of a labelled button takes.
 const LABEL_ICON_SHARE: f32 = 0.5;
+
+/// The edge of a button at rest.
+const EDGE: Color = [0.80, 0.94, 1.0, 0.16];
 
 /// The hover animation of one button.
 ///
@@ -114,7 +117,7 @@ impl<'a> ModernButton<'a> {
         self
     }
 
-    /// Fills the button with the ember accent: the one main action of a
+    /// Fills the button with the accent: the one main action of a
     /// screen.
     #[must_use]
     pub fn primary(mut self) -> Self {
@@ -160,7 +163,12 @@ impl<'a> ModernButton<'a> {
             let dst = Rect::new(left, middle - icon_size * 0.5, icon_size, icon_size);
             draw_icon(ui, sheet, dst, opacity(self.enabled) * self.alpha);
         }
-        let color = with_opacity(TEXT, opacity(self.enabled) * self.alpha);
+        let ink = if self.primary && self.enabled {
+            ON_ACCENT
+        } else {
+            TEXT
+        };
+        let color = with_opacity(ink, opacity(self.enabled) * self.alpha);
         let at = (left + icon_span, middle);
         draw_text(ui, brand, self.label, at, (size, color, Align::Left));
         response
@@ -179,7 +187,7 @@ fn respond(ui: &mut Ui, id: WidgetId, rect: Rect, enabled: bool) -> UiResponse {
     response
 }
 
-/// Draws the notched background, blended towards the hover colour by the
+/// Draws the glass background, blended towards the hover colour by the
 /// first of `state` (`fade`), dimmed when the second (`enabled`) is false, and
 /// scaled by `alpha`.
 fn draw_surface(ui: &mut Ui, rect: Rect, scale: f32, state: (f32, bool, bool), alpha: f32) {
@@ -191,15 +199,11 @@ fn draw_surface(ui: &mut Ui, rect: Rect, scale: f32, state: (f32, bool, bool), a
     };
     ui.draw()
         .notched_rect(rect, scale, with_opacity(color, alpha));
-    if enabled && !primary && fade > 0.0 {
-        // An ember bar on the left edge grows in with the hover.
-        let bar = Rect::new(
-            rect.x,
-            rect.y + rect.height * 0.25,
-            (1.5 * scale).max(1.0),
-            rect.height * 0.5,
-        );
-        ui.draw().rect(bar, with_opacity(ACCENT, alpha * fade));
+    if enabled && !primary {
+        // The edge of the glass lights up in the accent with the hover.
+        let edge = mix(EDGE, ACCENT, fade * 0.8);
+        ui.draw()
+            .notched_ring(rect, scale, 1.0, with_opacity(edge, alpha));
     }
 }
 

@@ -162,7 +162,7 @@ async fn full_offline_session_ping_login_play() {
         (locale.as_str(), view, chat_mode, colors, skins),
         ("en_US", 8, 0, true, 0b0111_1111)
     );
-    assert_eq!(observed.brand, Some([&[7u8][..], b"cindral"].concat()));
+    assert_eq!(observed.brand, Some([&[9u8][..], b"glasswing"].concat()));
     assert!(observed
         .placements
         .iter()

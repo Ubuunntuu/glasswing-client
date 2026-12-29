@@ -12,7 +12,7 @@
 //! on a machine with a wgpu adapter.
 
 use cindral_render::{
-    Camera, ColorEnhancementSettings, Image, Overlay, RenderEnvironment, Renderer,
+    Camera, ColorEnhancementSettings, GlassPane, Image, Overlay, RenderEnvironment, Renderer,
 };
 
 const WIDTH: u32 = 128;
@@ -53,12 +53,12 @@ fn the_background_blur_runs_keeps_the_colours_and_turns_off() {
     camera.set_aspect(WIDTH, HEIGHT);
 
     let plain = frame(&mut renderer, &camera);
-    renderer.set_background_blur(1.0);
+    renderer.set_background_blur(1.0, None);
     let blurred = frame(&mut renderer, &camera);
-    renderer.set_background_blur(0.0);
+    renderer.set_background_blur(0.0, None);
     let again = frame(&mut renderer, &camera);
 
-    // A picture that is not black went through the four passes and the copy.
+    // A picture that is not black went through the blur passes and the copy.
     assert!(plain.rgba.iter().any(|&byte| byte > 40), "the scene is lit");
     // The blur adds or loses no light: every channel keeps its average. (A
     // pixel can move more, where the picture had a gradient.)
@@ -74,6 +74,37 @@ fn the_background_blur_runs_keeps_the_colours_and_turns_off() {
         0,
         "the blur is off again"
     );
+}
+
+#[test]
+#[ignore = "requires a GPU adapter"]
+fn a_glass_pane_leaves_the_game_away_from_it_untouched() {
+    let mut renderer = Renderer::new_offscreen(WIDTH, HEIGHT).expect("offscreen renderer");
+    renderer.set_environment(RenderEnvironment::default());
+    let mut camera = Camera::new(glam::Vec3::new(0.0, 80.0, 0.0), 0.0, 0.0);
+    camera.set_aspect(WIDTH, HEIGHT);
+    let plain = frame(&mut renderer, &camera);
+    let pane = GlassPane {
+        rect: [8.0, 20.0, 40.0, 50.0],
+        radius: 4.0,
+    };
+    renderer.set_background_blur(1.0, Some(pane));
+    let glass = frame(&mut renderer, &camera);
+
+    let changed = |x: u32, y: u32| {
+        let at = ((y * WIDTH + x) * 4) as usize;
+        (0..3)
+            .map(|c| plain.rgba[at + c].abs_diff(glass.rgba[at + c]))
+            .max()
+            .unwrap_or(0)
+    };
+    // The lit edge of the glass shows, its shadow falls right beside it, and
+    // far away the picture is the sharp one (but for rounding).
+    assert!(changed(9, 45) > 4, "the edge of the glass catches light");
+    assert!(changed(50, 45) > 4, "the shadow");
+    for y in 0..HEIGHT {
+        assert!(changed(WIDTH - 1, y) <= 1, "row {y}");
+    }
 }
 
 #[test]
@@ -94,7 +125,7 @@ fn color_enhancement_can_desaturate_the_scene_without_touching_the_hud() {
     };
     for (scale, blur) in [(1.0, 0.0), (0.5, 0.0), (1.0, 0.6)] {
         renderer.set_render_scale(scale, false);
-        renderer.set_background_blur(blur);
+        renderer.set_background_blur(blur, None);
         renderer.set_color_enhancement(None);
         let plain = draw(&mut renderer);
 

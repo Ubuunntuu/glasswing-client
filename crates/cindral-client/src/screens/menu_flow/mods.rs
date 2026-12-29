@@ -25,6 +25,13 @@ impl MenuFlow {
         self.mods.blur_strength(self.partial_tick())
     }
 
+    /// The glass panel of the mods menu on a `viewport` and its corner radius,
+    /// in pixels: the blur shows only inside it.
+    #[must_use]
+    pub fn mods_glass(&self, viewport: cindral_ui::Rect) -> Option<(cindral_ui::Rect, f32)> {
+        self.mods.glass(viewport)
+    }
+
     /// Ends the entrance animation of the mods menu page at once, for the
     /// single-frame captures of `--hud-demo`.
     pub fn settle_mods(&mut self) {

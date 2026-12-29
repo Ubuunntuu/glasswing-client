@@ -11,13 +11,13 @@ BEGIN
   BEGIN
     BLOCK "040904B0"
     BEGIN
-      VALUE "CompanyName", "AeroMV"
-      VALUE "FileDescription", "Cindral"
+      VALUE "CompanyName", "Glasswing contributors"
+      VALUE "FileDescription", "Glasswing"
       VALUE "FileVersion", "0.9.27"
       VALUE "InternalName", "cindral"
-      VALUE "LegalCopyright", "AeroMV and contributors. MIT or Apache-2.0."
+      VALUE "LegalCopyright", "Glasswing contributors; based on Cindral by AeroMV and contributors. MIT or Apache-2.0."
       VALUE "OriginalFilename", "cindral.exe"
-      VALUE "ProductName", "Cindral"
+      VALUE "ProductName", "Glasswing"
       VALUE "ProductVersion", "0.9.27"
     END
   END

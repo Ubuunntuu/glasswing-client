@@ -1,5 +1,17 @@
 # Changelog
 
+Glasswing is based on Cindral 0.9.27. The entries from 0.9.27 down are Cindral's.
+
+## Glasswing, unreleased
+
+- New name, logo and look: a glass Right Shift menu that blurs and bends the game behind it, a new start menu, and a matching theme for the other screens.
+- The start menu has a button to switch to the default menu and back.
+- The Right Shift menu can be turned off in Options. The mods keep working.
+- New mod: Modern Crouch, the smooth and deeper crouch camera of 1.21.11.
+- A mod with `installed = false` in `options.toml` is not loaded. A launcher will use this.
+- The Capes mod is off by default, because it sends the names of nearby players to outside services.
+- The updater and the Discord card of Cindral are off.
+
 ## 0.9.27 — 28 December 2026
 
 - Fixed: with the use button held, eating could stop until you let go and pressed again. When the server refreshes the item in your hand, the meal now starts again by itself, as in 1.8.9.

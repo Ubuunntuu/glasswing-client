@@ -353,7 +353,9 @@ impl App {
         } else {
             crate::first_run::FirstRun::start_if_needed()
         };
-        let updater = (!args.no_audio).then(crate::updater::Updater::start);
+        // The updater installs the releases of Cindral, which would replace
+        // Glasswing: it stays off until Glasswing has releases of its own.
+        let updater = None;
         let audio = if args.no_audio {
             AudioBridge::disabled()
         } else {

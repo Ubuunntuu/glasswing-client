@@ -58,8 +58,10 @@ pub enum TitleOutcome {
     Options,
     /// Open the language choice (classic screen only).
     Language,
-    /// Quit the game (classic screen only).
+    /// Quit the game.
     Quit,
+    /// Show the other start menu: [`TitleStyle::toggled`].
+    SwitchStyle,
 }
 
 /// What the caller supplies each frame.

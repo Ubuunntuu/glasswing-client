@@ -41,13 +41,13 @@ impl From<TitleStyle> for TitleStyleSetting {
     }
 }
 
-/// The saved form of [`ThemeId`]. Ember, the Cindral look, is the default; a
+/// The saved form of [`ThemeId`]. Ember, the Glasswing look, is the default; a
 /// theme this version does not know reads as `Vanilla`, so a file written by
 /// a newer version still loads.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ThemeSetting {
-    /// Warm near-black flat controls with the ember-orange accent.
+    /// Clear glass controls with a cyan accent.
     #[default]
     Ember,
     /// Beveled purple controls.
@@ -79,7 +79,7 @@ impl From<ThemeId> for ThemeSetting {
 }
 
 /// The menu options.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct MenuOptions {
     /// The title screen the client starts with.
@@ -88,6 +88,20 @@ pub struct MenuOptions {
     pub theme: ThemeSetting,
     /// Show cards instead of compact rows in the mods menu.
     pub mods_cards: bool,
+    /// Whether the Right Shift menu is part of the game. The launcher and the
+    /// options screen switch it; the mods work either way.
+    pub mods_menu: bool,
+}
+
+impl Default for MenuOptions {
+    fn default() -> Self {
+        Self {
+            title_style: TitleStyleSetting::default(),
+            theme: ThemeSetting::default(),
+            mods_cards: false,
+            mods_menu: true,
+        }
+    }
 }
 
 impl MenuOptions {
@@ -164,12 +178,13 @@ mod tests {
         let options = MenuOptions {
             title_style: TitleStyleSetting::Classic,
             theme: ThemeSetting::Vanilla,
+            mods_menu: false,
             mods_cards: false,
         };
         let text = toml::to_string(&options).expect("serializes");
         assert_eq!(
             text.trim(),
-            "title_style = \"classic\"\ntheme = \"vanilla\"\nmods_cards = false"
+            "title_style = \"classic\"\ntheme = \"vanilla\"\nmods_cards = false\nmods_menu = false"
         );
         assert_eq!(toml::from_str::<MenuOptions>(&text), Ok(options));
     }
@@ -184,5 +199,13 @@ mod tests {
         let options: MenuOptions =
             toml::from_str("title_style = \"holographic\"").expect("unknown names are tolerated");
         assert_eq!(options, MenuOptions::default());
+    }
+
+    #[test]
+    fn the_mods_menu_is_on_for_options_saved_before_it_could_be_switched() {
+        let old: MenuOptions = toml::from_str("title_style = \"classic\"").expect("reads");
+        assert!(old.mods_menu);
+        let off: MenuOptions = toml::from_str("mods_menu = false").expect("reads");
+        assert!(!off.mods_menu);
     }
 }

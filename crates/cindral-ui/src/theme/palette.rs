@@ -6,20 +6,20 @@
 use super::{rgb, FlatSkin};
 use crate::draw::Color;
 
-/// Ember, the Cindral look: flat warm-charcoal controls, one light border,
-/// ember-orange accent.
+/// Ember, now the Glasswing look (the id stays, so saved options keep working):
+/// clear glass controls with a light edge and the cyan accent.
 pub(super) const EMBER: FlatSkin = FlatSkin {
-    fill: rgb(0x1A1817),
-    hover: rgb(0x2B2420),
-    disabled: rgb(0x151413),
-    track: rgb(0x1A1817),
-    border: Some(rgb(0x2A2725)),
+    fill: [0.66, 0.84, 1.00, 0.10],
+    hover: [0.70, 0.90, 1.00, 0.24],
+    disabled: [0.66, 0.84, 1.00, 0.04],
+    track: [0.66, 0.84, 1.00, 0.08],
+    border: Some([0.80, 0.94, 1.00, 0.18]),
     bevel: None,
-    accent: rgb(0xFF7329),
-    slider_fill: Some(rgb(0x3A2216)),
-    text: rgb(0xE5E5E8),
+    accent: rgb(0x21CCFA),
+    slider_fill: Some([0.13, 0.80, 0.98, 0.26]),
+    text: rgb(0xE8F4FC),
     text_hover: rgb(0xFFFFFF),
-    text_disabled: rgb(0x75757D),
+    text_disabled: rgb(0x748696),
     text_shadow: false,
     handle_texels: 6.0,
 };
@@ -41,7 +41,7 @@ pub(super) const AMETHYST: FlatSkin = FlatSkin {
     handle_texels: 6.0,
 };
 
-pub(super) const EMBER_SHADE: Color = [0.055, 0.043, 0.047, 0.70];
-pub(super) const EMBER_LIST: Color = [0.0, 0.0, 0.0, 0.40];
+pub(super) const EMBER_SHADE: Color = [0.008, 0.014, 0.028, 0.45];
+pub(super) const EMBER_LIST: Color = [0.0, 0.02, 0.04, 0.45];
 pub(super) const AMETHYST_BACKDROP: Color = rgb(0x161413);
 pub(super) const AMETHYST_LIST: Color = [0.0, 0.0, 0.0, 0.35];

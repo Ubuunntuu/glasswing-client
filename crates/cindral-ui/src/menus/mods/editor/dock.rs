@@ -21,7 +21,7 @@ use super::super::{ModsScreen, BLINK_TICKS};
 use super::{draw_panel, DockLayout, ACTION, GAP, TAB_SETTINGS, TAB_WIDGETS};
 
 /// The fill under the panel of the dock.
-const DOCK_BASE: Color = [0.092, 0.082, 0.079, 0.93];
+const DOCK_BASE: Color = [0.022, 0.040, 0.064, 0.93];
 /// Size of the text of a chip, in GUI units.
 const CHIP_TEXT: f32 = 6.0;
 /// Height of the search box of the list.

@@ -91,7 +91,7 @@ fn the_hub_page_matches_gui_options() {
     );
     assert_eq!(
         screen.rect_of("display"),
-        Some(gui_rect(58.0, 178.0, 310.0, 20.0))
+        Some(gui_rect(58.0, 178.0, 150.0, 20.0))
     );
     assert_eq!(
         screen.rect_of("done"),

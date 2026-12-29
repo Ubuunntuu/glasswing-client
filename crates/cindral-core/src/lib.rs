@@ -26,6 +26,11 @@
 //! core.start().unwrap();
 //! ```
 
+/// The name of the client wherever the player sees it.
+pub const PRODUCT_NAME: &str = "Glasswing";
+/// [`PRODUCT_NAME`] in capitals, for the large lettering of the start menu.
+pub const PRODUCT_WORDMARK: &str = "GLASSWING";
+
 pub mod config;
 pub mod error;
 pub mod events;

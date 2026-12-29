@@ -100,6 +100,7 @@ pub use overlays::{Portal, ScreenOverlays, Underwater};
 pub use particles::{ParticleSheet, ParticleSprite, MAX_SPRITES};
 pub use render_scale::MIN_RENDER_SCALE;
 pub use renderer::{FrameCost, Image, NextFrame, Renderer, WakeWindow};
+pub use scene_blur::GlassPane;
 pub use sky::{SkyImage, SkyState, SkyTextures};
 pub use texture::{fallback_texture_data, LAYER_BYTES, TEXTURE_SIZE};
 pub use ui_pass::{fallback_atlas, FontAtlasError, UiBatch, UiBatchKind, UiPass};

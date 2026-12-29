@@ -37,6 +37,8 @@ const BACK_VIEW_ID: &str = "back_view";
 
 /// The id of the No Hurt Cam mod.
 const NO_HURT_CAM_ID: &str = "no_hurt_cam";
+/// The id of the Modern Crouch mod.
+const MODERN_CROUCH_ID: &str = "modern_crouch";
 
 /// The id of the 1.7 Animations mod, whose toggles the game thread is given.
 const LEGACY_ANIMATIONS_ID: &str = "legacy_animations";
@@ -123,7 +125,19 @@ impl ModsRuntime {
     /// build) is logged and replaced by an empty one: the game must start anyway.
     #[must_use]
     pub fn new(config: &ModsOptions) -> Self {
-        let registry = ModRegistry::new(mods::all()).unwrap_or_else(|error| {
+        // A mod left out in the launcher is not loaded. Its table is then one of
+        // an unknown mod to the registry, which keeps those as they are.
+        let left_out = |id: &str| {
+            config
+                .0
+                .get(id)
+                .is_some_and(|saved| saved.installed == Some(false))
+        };
+        let chosen = mods::all()
+            .into_iter()
+            .filter(|module| !left_out(module.meta().id.as_str()))
+            .collect();
+        let registry = ModRegistry::new(chosen).unwrap_or_else(|error| {
             tracing::error!(%error, "built-in mods disabled");
             ModRegistry::new(Vec::new()).expect("an empty registry has no duplicate id")
         });
@@ -261,20 +275,31 @@ impl ModsRuntime {
             .any(|view| view.meta.id.as_str() == NO_HURT_CAM_ID && view.enabled)
     }
 
-    /// The 1.7 animations the game thread is to run: all off while the
-    /// 1.7 Animations mod is off, else the ones its toggles select.
+    /// The animations the game thread is to run: the ones the toggles of the
+    /// 1.7 Animations mod select while it is on, and the camera of the Modern
+    /// Crouch mod.
     #[must_use]
     pub fn legacy_animations(&self) -> LegacyAnimations {
-        self.registry
-            .mods()
-            .find(|view| view.meta.id.as_str() == LEGACY_ANIMATIONS_ID && view.enabled)
-            .map_or_else(LegacyAnimations::default, |view| LegacyAnimations {
+        let on = |id: &str| {
+            self.registry
+                .mods()
+                .find(|view| view.meta.id.as_str() == id && view.enabled)
+        };
+        let modern_sneak_camera = on(MODERN_CROUCH_ID).is_some();
+        on(LEGACY_ANIMATIONS_ID).map_or_else(
+            || LegacyAnimations {
+                modern_sneak_camera,
+                ..LegacyAnimations::default()
+            },
+            |view| LegacyAnimations {
                 block_hit: view.settings.bool("block_hit"),
                 equip: view.settings.bool("equip"),
                 sneak_camera: view.settings.bool("sneak_camera"),
+                modern_sneak_camera,
                 item_position: view.settings.bool("item_position"),
                 third_person: view.settings.bool("third_person"),
-            })
+            },
+        )
     }
 
     /// The pose the renderer draws the players in: the 1.7 one while the
@@ -606,13 +631,18 @@ mod tests {
     fn the_capes_settings_follow_the_switch_the_choice_and_the_toggles() {
         use cindral_builtin_mods::SettingValue;
         let mut runtime = ModsRuntime::new(&ModsOptions::default());
+        assert_eq!(runtime.capes(), None, "off until the player asks for it");
+        runtime
+            .registry_mut()
+            .set_enabled(CAPES_ID, true)
+            .expect("the mod exists");
         assert_eq!(
             runtime.capes(),
             Some(CapeSettings {
                 own: OwnCape::All,
                 enabled: [true; 4],
             }),
-            "on by default, every provider on, for the player too"
+            "every provider on, for the player too"
         );
         let registry = runtime.registry_mut();
         registry
@@ -721,6 +751,7 @@ mod tests {
                 block_hit: true,
                 equip: false,
                 sneak_camera: true,
+                modern_sneak_camera: false,
                 item_position: true,
                 third_person: true,
             }
@@ -732,6 +763,48 @@ mod tests {
             .expect("the mod exists");
         assert_eq!(runtime.biped_style(), BipedStyle::V1_8);
         assert_eq!(runtime.legacy_animations(), LegacyAnimations::default());
+    }
+
+    #[test]
+    fn the_modern_crouch_works_with_and_without_the_1_7_animations() {
+        let mut runtime = ModsRuntime::new(&ModsOptions::default());
+        assert!(!runtime.legacy_animations().modern_sneak_camera);
+        runtime
+            .registry_mut()
+            .set_enabled(MODERN_CROUCH_ID, true)
+            .expect("the mod exists");
+        for legacy in [true, false] {
+            runtime
+                .registry_mut()
+                .set_enabled(LEGACY_ANIMATIONS_ID, legacy)
+                .expect("the mod exists");
+            let animations = runtime.legacy_animations();
+            assert!(animations.modern_sneak_camera);
+            assert_eq!(animations.block_hit, legacy);
+        }
+    }
+
+    #[test]
+    fn a_mod_left_out_in_the_launcher_is_gone_but_keeps_its_settings() {
+        let saved = cindral_builtin_mods::ModConfig {
+            installed: Some(false),
+            enabled: Some(true),
+            ..Default::default()
+        };
+        let mut config = ModsOptions::default();
+        config.0.insert(MODERN_CROUCH_ID.to_owned(), saved.clone());
+        let runtime = ModsRuntime::new(&config);
+        let listed = |runtime: &ModsRuntime, id: &str| {
+            runtime
+                .registry()
+                .mods()
+                .any(|view| view.meta.id.as_str() == id)
+        };
+        assert!(!listed(&runtime, MODERN_CROUCH_ID));
+        assert!(listed(&runtime, NO_HURT_CAM_ID), "the others stay");
+        assert!(!runtime.legacy_animations().modern_sneak_camera);
+        let kept = runtime.registry().config();
+        assert_eq!(kept.0.get(MODERN_CROUCH_ID), Some(&saved));
     }
 
     #[test]

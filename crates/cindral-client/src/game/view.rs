@@ -104,14 +104,19 @@ pub(super) fn sky_temperature(game: &Game, position: DVec3) -> f32 {
 }
 
 /// The first-person view of the player at the end of the tick (`at_end`) or
-/// at its start, with the eye where the 1.7 sneak camera puts it when the
-/// 1.7 Animations mod asks for it (ADR-0079).
+/// at its start, with the eye where the 1.7 or the modern sneak camera puts it
+/// when the 1.7 Animations (ADR-0079) or the Modern Crouch mod asks for it.
 fn own_eye(game: &Game, state: &GameState, at_end: bool) -> RenderState {
     let mut view = state.interpolated(if at_end { 1.0 } else { 0.0 });
-    if game.legacy.sneak_camera {
-        let correction = game
-            .sneak_camera
-            .eye_correction(state.player().sneaking, at_end);
+    let sneaking = state.player().sneaking;
+    let correction = if game.legacy.modern_sneak_camera {
+        Some(game.modern_sneak_camera.eye_correction(sneaking, at_end))
+    } else if game.legacy.sneak_camera {
+        Some(game.sneak_camera.eye_correction(sneaking, at_end))
+    } else {
+        None
+    };
+    if let Some(correction) = correction {
         view.position.y += correction;
         view.eye.y += correction;
     }

@@ -18,7 +18,6 @@ mod common;
 pub mod confirm;
 pub mod connecting;
 pub mod disconnected;
-pub(crate) mod dusk;
 mod hover_arrows;
 pub mod loading;
 pub mod mods;
@@ -31,6 +30,7 @@ mod server_row;
 pub mod stats;
 pub mod title;
 pub mod update_card;
+pub(crate) mod warp;
 
 pub use accounts::{
     account_row_at, account_row_rect, accounts_layout, is_valid_username, name_dialog_layout,

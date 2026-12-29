@@ -26,8 +26,8 @@ use super::search::{visible, ALL_TAB};
 use super::segmented::segmented;
 use super::settings_panel::{content_height, row_count, settings_panel};
 use super::style::{
-    bordered, hover_level, outline, Paint, DESC_SIZE, FIELD_BORDER, LABEL_SIZE, PANEL, PANEL_RIM,
-    SURFACE_1, TITLE_SIZE, TOGGLE_SCALE,
+    glass_panel, hover_level, outline, Paint, DESC_SIZE, FIELD_BORDER, LABEL_SIZE, SURFACE_1,
+    TITLE_SIZE, TOGGLE_SCALE,
 };
 use super::topbar::BarAction;
 use super::view::{ModCardView, ModsOutcome, ModsView};
@@ -78,7 +78,7 @@ impl ModsScreen {
             game,
             scale: layout.scale,
         };
-        bordered(ui, layout.panel, paint.scale, (PANEL, PANEL_RIM));
+        glass_panel(ui, layout.panel, paint.scale);
         let open = self.open_card(view);
         let active = open.map_or(self.tab, |card| card.category + 1);
         let action = self.topbar(ui, paint, (lang, view, &layout), active);

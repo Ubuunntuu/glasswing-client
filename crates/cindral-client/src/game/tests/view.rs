@@ -447,6 +447,25 @@ fn the_1_7_sneak_camera_rises_back_over_a_few_ticks() {
 }
 
 #[test]
+fn the_modern_crouch_lowers_the_picture_but_not_the_aim() {
+    let mut game = game_on_floor_with(BlockState::AIR);
+    let eye_y = |game: &Game| player_view(game).expect("a view").0.position.y;
+    let (standing, target) = (eye_y(&game), game.target());
+    for _ in 0..30 {
+        game.modern_sneak_camera.tick(true);
+    }
+    assert_eq!(eye_y(&game), standing, "nothing moves while the mod is off");
+    game.legacy = cindral_game::legacy::LegacyAnimations {
+        sneak_camera: true,
+        modern_sneak_camera: true,
+        ..Default::default()
+    };
+    let lowered = standing - eye_y(&game);
+    assert!((lowered - 0.35).abs() < 1e-6, "{lowered}");
+    assert_eq!(game.target(), target);
+}
+
+#[test]
 fn the_local_body_burns_when_the_server_sets_its_fire_flag() {
     use cindral_protocol::packets::play::clientbound::EntityMetadata;
     use cindral_protocol::packets::play::metadata::WatchedObject;

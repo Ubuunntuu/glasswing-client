@@ -33,7 +33,7 @@ use crate::screens::Screen;
 use crate::world_view::WorldView;
 
 /// The corner line of the loading screen.
-const LOADING_VERSION: &str = concat!("Cindral ", env!("CARGO_PKG_VERSION"));
+const LOADING_VERSION: &str = concat!("Glasswing ", env!("CARGO_PKG_VERSION"));
 
 /// The `HAT` bit of the skin parts (`EnumPlayerModelParts.HAT`).
 const HAT_PART: u8 = 0x40;

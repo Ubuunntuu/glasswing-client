@@ -17,7 +17,8 @@ static META: ModMeta = ModMeta {
     name_key: "cindral.mods.capes.name",
     description_key: "cindral.mods.capes.desc",
     category: ModCategory::Visual,
-    default_enabled: true,
+    // Off: it sends the names of the players nearby to outside services.
+    default_enabled: false,
 };
 
 /// The sources of the local player's cape. `all` asks every enabled service
@@ -79,7 +80,7 @@ mod tests {
     fn it_is_a_visual_mod_that_starts_on_without_a_widget() {
         let m = Capes;
         assert_eq!(m.meta().category, ModCategory::Visual);
-        assert!(m.meta().default_enabled);
+        assert!(!m.meta().default_enabled, "it asks outside services");
         assert!(m.hud().is_none(), "it draws no widget");
     }
 

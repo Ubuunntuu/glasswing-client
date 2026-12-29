@@ -12,7 +12,8 @@ use crate::modern::theme::{self, mix, with_opacity};
 
 use super::picture::{picture, symbol};
 use super::style::{
-    hover_level, Paint, CARD, CARD_HOVER, CARD_ON, CARD_ON_HOVER, LABEL_SIZE, MOD_NAME_SIZE,
+    hover_level, outline, Paint, CARD, CARD_HOVER, CARD_ON, CARD_ON_HOVER, CARD_RIM, CARD_RIM_ON,
+    LABEL_SIZE, MOD_NAME_SIZE,
 };
 use super::view::ModCardView;
 
@@ -24,15 +25,13 @@ const NAME_ROW: f32 = 17.0;
 const GEAR: f32 = 13.0;
 /// Space between the edge of a dense row and the slot of its item.
 const SLOT_PAD: f32 = 3.0;
-/// The slot: its lit and its shaded edges, and its bed while off and on.
-const SLOT_LIGHT: Color = [1.0, 0.93, 0.88, 0.16];
-const SLOT_DARK: Color = [0.045, 0.038, 0.036, 1.0];
-const SLOT: Color = [0.115, 0.103, 0.099, 1.0];
-const SLOT_ON: Color = [0.420, 0.225, 0.130, 1.0];
+/// The bed of the slot, while off and on.
+const SLOT: Color = theme::WELL;
+const SLOT_ON: Color = [0.10, 0.62, 0.80, 0.42];
 /// The size of the switch, in GUI units, and its track while off.
 const SWITCH: (f32, f32) = (16.0, 9.0);
-const SWITCH_OFF: Color = [0.095, 0.085, 0.082, 1.0];
-const SWITCH_OFF_HOVER: Color = [0.075, 0.066, 0.063, 1.0];
+const SWITCH_OFF: Color = [0.010, 0.025, 0.045, 0.55];
+const SWITCH_OFF_HOVER: Color = [0.010, 0.025, 0.045, 0.75];
 
 /// What the player did on a card.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -66,7 +65,7 @@ pub(super) fn mod_icon(id: &str) -> Icon {
         "low_fire" => Icon::Lightning,
         "no_enchants" => Icon::Blur,
         "zoom" => Icon::Binoculars,
-        "no_hurt_cam" | "back_view" => Icon::Camera,
+        "no_hurt_cam" | "back_view" | "modern_crouch" => Icon::Camera,
         "keystrokes" => Icon::Keyboard,
         "combo_counter" => Icon::Lightning,
         "fight_summary" => Icon::Sword,
@@ -128,6 +127,7 @@ pub(super) fn card(
     let hovered = ui.is_hovered(rect);
     let hover = hover_level(ui, rect);
     ui.draw().notched_rect(rect, scale, fill(on, hover));
+    outline(ui, rect, scale, mix(CARD_RIM, CARD_RIM_ON, on));
     let (well, gear) = controls(rect, scale);
     picture(ui, paint, well, card, on);
     let middle = gear.y + gear.height * 0.5;
@@ -158,6 +158,7 @@ pub(super) fn compact_card(
     let hover = hover_level(ui, rect);
     let middle = rect.y + rect.height * 0.5;
     ui.draw().notched_rect(rect, s, fill(on, hover));
+    outline(ui, rect, s, mix(CARD_RIM, CARD_RIM_ON, on));
     // The slot of an inventory, wide enough for a whole number of pixels per
     // texel of the item.
     let slot = Rect::new(
@@ -166,17 +167,9 @@ pub(super) fn compact_card(
         rect.height - 2.0 * SLOT_PAD * s,
         rect.height - 2.0 * SLOT_PAD * s,
     );
-    let edge = s.round().max(1.0);
-    ui.draw().rect(slot, SLOT_LIGHT);
-    let well = Rect::new(slot.x, slot.y, slot.width - edge, slot.height - edge);
-    ui.draw().rect(well, SLOT_DARK);
-    let bed = Rect::new(
-        slot.x + edge,
-        slot.y + edge,
-        slot.width - 2.0 * edge,
-        slot.height - 2.0 * edge,
-    );
-    ui.draw().rect(bed, mix(SLOT, SLOT_ON, on));
+    ui.draw()
+        .notched_rect(slot, s * 0.75, mix(SLOT, SLOT_ON, on));
+    let bed = slot;
     let side = ((bed.width / 16.0).floor() * 16.0).max(bed.width.min(16.0));
     let item = Rect::new(
         (bed.x + (bed.width - side) * 0.5).round(),
@@ -206,13 +199,16 @@ fn state(ui: &mut Ui, s: f32, (on, hover): (f32, f32), (right, middle): (f32, f3
     let track = Rect::new(right - width, middle - height * 0.5, width, height);
     let off = mix(SWITCH_OFF, SWITCH_OFF_HOVER, hover);
     ui.draw()
-        .notched_rect(track, s, mix(off, theme::ACCENT, on));
+        .rounded_rect(track, height * 0.5, mix(off, theme::ACCENT, on));
     let gap = 1.5 * s;
     let side = height - 2.0 * gap;
     let travel = width - 2.0 * gap - side;
     let knob = Rect::new(track.x + gap + travel * on, track.y + gap, side, side);
-    ui.draw()
-        .rect(knob, mix(theme::TEXT_MUTED, theme::TEXT, on.max(hover)));
+    ui.draw().rounded_rect(
+        knob,
+        side * 0.5,
+        mix(theme::TEXT_MUTED, theme::TEXT, on.max(hover)),
+    );
     track.x
 }
 

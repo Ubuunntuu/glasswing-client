@@ -129,7 +129,7 @@ fn build_client(endpoints: &CapeEndpoints) -> Result<Client, reqwest::Error> {
         builder
     };
     builder
-        .user_agent(concat!("Cindral/", env!("CARGO_PKG_VERSION")))
+        .user_agent(concat!("Glasswing/", env!("CARGO_PKG_VERSION")))
         .connect_timeout(CONNECT_TIMEOUT)
         .timeout(TOTAL_TIMEOUT)
         .redirect(Policy::custom(move |attempt| {

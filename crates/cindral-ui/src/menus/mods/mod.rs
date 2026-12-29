@@ -60,6 +60,7 @@ pub use view::{
 use cindral_core::lang::Lang;
 
 use crate::context::Ui;
+use crate::geom::Rect;
 use crate::menus::common::escape_pressed;
 use crate::modern::theme::with_opacity;
 use crate::modern::SliderDrag;
@@ -198,6 +199,17 @@ impl ModsScreen {
     pub fn blur_strength(&self, partial_tick: f32) -> f32 {
         // The HUD editor shows the game as it is: the blur fades out with it.
         BLUR.at(self.elapsed(partial_tick)) * (1.0 - self.editor_level(partial_tick))
+    }
+
+    /// The glass panel of the page on a `viewport`, with its corner radius, in
+    /// physical pixels: only the game behind it is blurred. `None` on a page
+    /// without a panel, where the blur covers the screen.
+    #[must_use]
+    pub fn glass(&self, viewport: Rect) -> Option<(Rect, f32)> {
+        matches!(self.page, Page::List | Page::Settings(_)).then(|| {
+            let layout = mods_layout(viewport);
+            (layout.panel, style::PANEL_RADIUS * layout.scale)
+        })
     }
 
     /// Advances the opening animation, the motion of the widgets and the caret

@@ -56,6 +56,7 @@ fn item_of(id: &str) -> Option<(i16, i16)> {
         "hit_color" => (351, 1),              // rose red
         "no_hurt_cam" => (335, 0),            // milk
         "legacy_animations" => (267, 0),      // iron sword
+        "modern_crouch" => (301, 0),          // leather boots
         "combo_counter" => (276, 0),          // diamond sword
         "fight_summary" => (387, 0),          // written book
         "own_nickname" => (421, 0),           // name tag

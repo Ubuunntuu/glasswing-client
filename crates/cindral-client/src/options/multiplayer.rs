@@ -88,8 +88,8 @@ mod tests {
     }
 
     #[test]
-    fn the_default_brand_is_cindral() {
-        assert_eq!(MultiplayerOptions::default().brand, "cindral");
+    fn the_default_brand_is_glasswing() {
+        assert_eq!(MultiplayerOptions::default().brand, "glasswing");
     }
 
     #[test]
@@ -109,7 +109,7 @@ mod tests {
             ..MultiplayerOptions::default()
         };
         options.clamp();
-        assert_eq!(options.brand, "cindral");
+        assert_eq!(options.brand, "glasswing");
     }
 
     #[test]
@@ -125,6 +125,6 @@ mod tests {
     #[test]
     fn a_file_without_a_brand_keeps_the_default() {
         let options: MultiplayerOptions = toml::from_str("last_server = \"a\"").expect("parses");
-        assert_eq!(options.brand, "cindral");
+        assert_eq!(options.brand, "glasswing");
     }
 }

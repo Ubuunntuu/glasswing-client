@@ -27,6 +27,7 @@ mod info_bar;
 mod item_counter;
 mod keystrokes;
 mod legacy_animations;
+mod modern_crouch;
 mod motion_blur;
 mod no_enchants;
 mod no_hurt_cam;
@@ -82,6 +83,7 @@ pub fn all() -> Vec<Box<dyn BuiltinMod>> {
         Box::new(back_view::BackView),
         Box::new(no_hurt_cam::NoHurtCam),
         Box::new(legacy_animations::LegacyAnimations),
+        Box::new(modern_crouch::ModernCrouch),
         Box::new(capes::Capes),
         Box::new(skin_layers_3d::SkinLayers3d),
         Box::new(toggle_sprint::ToggleSprint::default()),

@@ -38,7 +38,7 @@ const CELL_FOOT: Color = [0.0, 0.0, 0.0, 0.30];
 const CELL_DETAIL: f32 = 0.72;
 /// The radius that cuts a corner by one GUI unit: the panels have the stepped
 /// corners of the game's pixels.
-const RADIUS_PER_NOTCH: f32 = 3.0;
+const RADIUS_PER_NOTCH: f32 = crate::draw::CORNER_UNITS;
 
 /// The shadow of the text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -467,7 +467,7 @@ fn ring(list: &mut DrawList, rect: Rect, radius: f32, line: f32, colour: Color) 
     let notch = if radius > 0.0 {
         radius / RADIUS_PER_NOTCH
     } else {
-        line
+        0.0
     };
     list.notched_ring(rect, notch, line.round().max(1.0), colour);
 }
@@ -759,11 +759,15 @@ mod tests {
         let mut list = DrawList::new();
         draw_mod_widgets(&mut list, &[widget(2.0)], 3.0, &font);
         let commands = list.commands();
-        assert_eq!(commands.len(), 3 + 2 * 2, "a panel is three rectangles");
+        assert_eq!(
+            commands.len(),
+            1 + 2 * 2,
+            "a panel is one rounded rectangle"
+        );
         let (width, _) = measure(&font, &widget(2.0).lines, 2.0, &WidgetStyle::default());
         match &commands[0] {
-            DrawCommand::Rect { rect, .. } => {
-                assert_eq!((rect.x, rect.right()), (34.0, 30.0 + width * 3.0 - 4.0));
+            DrawCommand::RoundedRect { rect, .. } => {
+                assert_eq!((rect.x, rect.right()), (30.0, 30.0 + width * 3.0));
                 assert_eq!(rect.y, 60.0);
             }
             other => panic!("expected the panel, got {other:?}"),
@@ -779,7 +783,7 @@ mod tests {
                 style: t,
                 text: body,
             },
-        ) = (&commands[3], &commands[4])
+        ) = (&commands[1], &commands[2])
         else {
             panic!("expected shadow then text");
         };
@@ -791,7 +795,7 @@ mod tests {
         assert_eq!(s.color[0], t.color[0] / 4.0);
         let DrawCommand::Text {
             position: second, ..
-        } = &commands[6]
+        } = &commands[4]
         else {
             panic!("expected the second line");
         };
@@ -990,7 +994,9 @@ mod tests {
             .commands()
             .iter()
             .filter_map(|c| match c {
-                DrawCommand::Rect { color, .. } => Some(*color),
+                DrawCommand::Rect { color, .. } | DrawCommand::RoundedRect { color, .. } => {
+                    Some(*color)
+                }
                 _ => None,
             })
             .collect();

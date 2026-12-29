@@ -13,7 +13,7 @@ use cindral_game::interaction::Interaction;
 use cindral_game::inventory::creative::CreativeScreen;
 use cindral_game::inventory::WindowManager;
 use cindral_game::item_use::ItemUse;
-use cindral_game::legacy::{LegacyAnimations, SneakCamera};
+use cindral_game::legacy::{LegacyAnimations, ModernSneakCamera, SneakCamera};
 use cindral_game::raycast::{look_direction, raycast, RayHit};
 use cindral_game::server::ServerState;
 use cindral_game::shapes::selection_shape;
@@ -163,6 +163,8 @@ pub(super) struct Game {
     /// The 1.7 drop of the view while sneaking, ticked whatever the mod so
     /// switching it on mid-sneak does not jump.
     pub(super) sneak_camera: SneakCamera,
+    /// The modern drop of the view while sneaking, ticked the same way.
+    pub(super) modern_sneak_camera: ModernSneakCamera,
     /// The body of the local player, animated like any other player; drawn
     /// in the third-person perspectives.
     pub(super) body: EntityRecord,
@@ -254,6 +256,7 @@ impl Game {
             hand: HandState::new(),
             legacy: LegacyAnimations::default(),
             sneak_camera: SneakCamera::default(),
+            modern_sneak_camera: ModernSneakCamera::default(),
             body: EntityRecord::new(EntityId(0), EntityKind::Player, DVec3::ZERO, 0.0, 0.0),
             look: LookSlot::default(),
             placements: 0,

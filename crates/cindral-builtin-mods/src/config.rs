@@ -13,6 +13,11 @@ use crate::settings::SettingValue;
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ModConfig {
+    /// `Some(false)` leaves the mod out of the game: it is not loaded and the
+    /// menu does not list it, but its table stays for when it comes back. The
+    /// launcher writes it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub installed: Option<bool>,
     /// `None` means the player never chose, so the mod's default applies.
     pub enabled: Option<bool>,
     /// Values of the settings, by key.
@@ -84,6 +89,7 @@ mod tests {
         config.0.insert(
             "fps".into(),
             ModConfig {
+                installed: None,
                 enabled: Some(true),
                 settings: BTreeMap::from([("shadow".to_owned(), SettingValue::Bool(true))]),
                 placement: Some(HudPlacement::at(Anchor::TopRight, -4.0, 4.0)),

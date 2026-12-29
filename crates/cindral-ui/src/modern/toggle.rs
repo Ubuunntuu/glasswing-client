@@ -80,12 +80,12 @@ pub fn toggle(
     (hover, progress, speed): (f32, f32, f32),
 ) -> Option<bool> {
     let response = ui.response(id, track);
-    let off = mix(SURFACE_HOVER, [0.36, 0.32, 0.30, 0.9], hover);
+    let off = mix(SURFACE_HOVER, [0.70, 0.90, 1.00, 0.34], hover);
     let lit = mix(ACCENT, TEXT, hover * 0.15);
-    let notch = track.height / TOGGLE_HEIGHT;
     ui.draw()
-        .notched_rect(track, notch, mix(off, lit, progress));
-    ui.draw().rect(knob_moving(track, progress, speed), TEXT);
+        .rounded_rect(track, track.height * 0.5, mix(off, lit, progress));
+    let knob = knob_moving(track, progress, speed);
+    ui.draw().rounded_rect(knob, knob.height * 0.5, TEXT);
     if response.clicked {
         ui.note_button_press();
         return Some(!on);

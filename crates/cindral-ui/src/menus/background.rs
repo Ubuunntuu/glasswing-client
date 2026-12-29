@@ -20,7 +20,7 @@
 use crate::context::Ui;
 use crate::draw::{Color, SpriteSheet};
 use crate::geom::Rect;
-use crate::menus::dusk::draw_dusk;
+use crate::menus::warp::draw_warp;
 use crate::theme::{fill_gradient, BackgroundSkin};
 use crate::widgets::gui_scale;
 
@@ -155,7 +155,7 @@ fn dusk_band(ui: &mut Ui, area: Rect) -> bool {
     if !area.is_empty() {
         let (scale, _) = tile_pixels(ui);
         ui.push_clip(area);
-        draw_dusk(ui, 0.0, scale);
+        draw_warp(ui, 0.0, scale, None);
         ui.draw().rect(area, shade);
         ui.pop_clip();
     }

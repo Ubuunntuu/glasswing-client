@@ -101,6 +101,7 @@ impl App {
     pub(super) fn take_mods_shortcut(&mut self, event: &KeyEvent, code: KeyCode) -> bool {
         let binding = Binding::Key(code);
         let applies = self.options.keys.get(Action::Mods) == binding
+            && self.options.menu.mods_menu
             && self.session.is_some()
             && !self.death_screen_visible()
             && mods_shortcut_allowed(

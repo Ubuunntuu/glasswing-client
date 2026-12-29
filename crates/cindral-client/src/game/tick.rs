@@ -177,6 +177,7 @@ pub(super) fn tick(
         .as_ref()
         .is_some_and(|state| state.player().sneaking);
     game.sneak_camera.tick(sneaking);
+    game.modern_sneak_camera.tick(sneaking);
 
     if game.social.tick_messages() {
         game.hud_dirty = true;

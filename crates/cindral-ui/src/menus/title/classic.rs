@@ -76,6 +76,8 @@ pub struct TitleLayout {
     pub quit: Rect,
     /// The Language button.
     pub language: Rect,
+    /// The button in the top right corner that shows the client's own menu.
+    pub switch: Rect,
 }
 
 /// Computes the vanilla layout of the title screen for `viewport`.
@@ -89,6 +91,7 @@ pub fn title_layout(viewport: Rect) -> TitleLayout {
         options: gui.rect(cx - 100.0, j + 84.0, 98.0, 20.0),
         quit: gui.rect(cx + 2.0, j + 84.0, 98.0, 20.0),
         language: gui.rect(cx - 124.0, j + 84.0, 20.0, 20.0),
+        switch: gui.rect(gui.width - 104.0, 4.0, 100.0, 20.0),
     }
 }
 
@@ -188,6 +191,9 @@ impl ClassicTitle {
         );
         let quit = gui.button(ui, quit_id, layout.quit, atlas, lang.tr("menu.quit"), true);
         let language = self.language_button(ui, layout.language);
+        let switch_id = ui.id("switch");
+        let label = lang.tr("cindral.title.switch.modern");
+        let switch = gui.button(ui, switch_id, layout.switch, atlas, label, true);
         ui.pop_id();
 
         let outcome = if multiplayer {
@@ -198,6 +204,8 @@ impl ClassicTitle {
             Some(TitleOutcome::Language)
         } else if quit {
             Some(TitleOutcome::Quit)
+        } else if switch {
+            Some(TitleOutcome::SwitchStyle)
         } else {
             None
         };
@@ -345,6 +353,7 @@ mod tests {
             (layout.options, TitleOutcome::Options),
             (layout.language, TitleOutcome::Language),
             (layout.quit, TitleOutcome::Quit),
+            (layout.switch, TitleOutcome::SwitchStyle),
         ] {
             assert_eq!(show(&mut screen, click_at(rect), None).0, Some(expected));
         }

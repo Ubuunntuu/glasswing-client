@@ -107,11 +107,22 @@ impl OptionsScreen {
             }
         }
 
-        // Display, across the row: the resolution in use, a click for the list.
-        let display = gui.rect(left, h6 + 138.0, 310.0, BUTTON_H);
+        // The resolution in use, a click for the list, and the Right Shift menu.
+        let display = gui.rect(left, h6 + 138.0, HALF_W, BUTTON_H);
         let label = display_text(lang, options);
         if self.button(ui, atlas, "display", display, &label, true, None) {
             self.open(Page::Display, options);
+        }
+        let menu = gui.rect(right, h6 + 138.0, HALF_W, BUTTON_H);
+        let state = if options.menu.mods_menu {
+            "options.on"
+        } else {
+            "options.off"
+        };
+        let label = option_label(lang, "cindral.options.modsMenu", lang.tr(state));
+        if self.button(ui, atlas, "mods_menu", menu, &label, true, None) {
+            options.menu.mods_menu = !options.menu.mods_menu;
+            outcome.changed = true;
         }
 
         let done = gui.rect(cx - 100.0, h6 + 168.0, 200.0, BUTTON_H);

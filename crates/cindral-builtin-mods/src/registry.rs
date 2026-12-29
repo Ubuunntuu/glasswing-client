@@ -436,6 +436,7 @@ impl ModRegistry {
             tables.insert(
                 entry.module.meta().id.as_str().to_owned(),
                 ModConfig {
+                    installed: None,
                     enabled: Some(entry.enabled),
                     settings: entry.settings.to_map(),
                     placement: entry.is_hud().then_some(entry.placement),

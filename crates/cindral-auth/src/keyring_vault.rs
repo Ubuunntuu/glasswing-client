@@ -7,7 +7,7 @@ use keyring::Entry;
 use crate::{error::AuthError, secret::Secret, vault::SecretVault};
 
 /// Service name under which all entries are filed.
-const SERVICE: &str = "cindral";
+const SERVICE: &str = "glasswing";
 
 /// Keeps secrets in the operating system's keychain.
 #[derive(Debug, Clone, Copy, Default)]

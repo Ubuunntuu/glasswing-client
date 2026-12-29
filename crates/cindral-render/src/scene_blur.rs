@@ -4,7 +4,7 @@
 //!
 //! While a menu asks for it, the world is drawn into the `scene` texture
 //! instead of the screen. [`SceneBlur::blur`] then smooths it at half
-//! resolution (two rounds of a horizontal and a vertical Gaussian), and
+//! resolution (three rounds of a horizontal and a vertical Gaussian), and
 //! [`SceneBlur::blit`] puts the sharp scene on the screen with the blurred one
 //! over it, as opaque as the strength asks: a menu fades the blur in with it.
 //! The HUD and the menu are drawn sharp on top.
@@ -13,8 +13,37 @@ use crate::color_enhancement::world_composite_shader;
 use crate::renderer::DEPTH_FORMAT;
 use crate::side_by_side::finish;
 
-/// How far apart the taps are, in texels of the half-resolution targets.
+/// How far apart the taps are, in texels of the half-resolution targets: the
+/// first two rounds smooth, the last one spreads the result wide.
 const TAP_STEP: f32 = 1.5;
+const WIDE_STEP: f32 = 3.0;
+
+/// The uniform of the shader: the values, the pane and the look of the glass.
+type Uniform = [[f32; 4]; 3];
+
+/// A pane of glass on the screen: the blur shows only inside it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct GlassPane {
+    /// Left, top, width and height in physical pixels.
+    pub rect: [f32; 4],
+    /// Corner radius in physical pixels.
+    pub radius: f32,
+}
+
+/// The uniform of the mix for a blur of `strength` in `pane` on a screen of
+/// `size` pixels.
+fn mix_uniform(strength: f32, pane: Option<GlassPane>, size: (u32, u32)) -> Uniform {
+    let values = [0.0, 0.0, strength.clamp(0.0, 1.0), 0.0];
+    let Some(GlassPane { rect, radius }) = pane else {
+        return [values, [0.0; 4], [0.0; 4]];
+    };
+    let half = [rect[2] * 0.5, rect[3] * 0.5];
+    [
+        values,
+        [rect[0] + half[0], rect[1] + half[1], half[0], half[1]],
+        [radius.max(1.0), size.0 as f32, size.1 as f32, 0.0],
+    ]
+}
 
 /// The size of the half-resolution targets for a `full`-pixel edge.
 fn half(full: u32) -> u32 {
@@ -26,8 +55,9 @@ struct Targets {
     scene: (wgpu::Texture, wgpu::TextureView),
     ping: (wgpu::Texture, wgpu::TextureView),
     pong: (wgpu::Texture, wgpu::TextureView),
-    /// scene -> ping, ping -> pong, pong -> ping, ping -> pong.
-    groups: [wgpu::BindGroup; 4],
+    /// scene -> ping, ping -> pong, then pong -> ping -> pong twice, the last
+    /// time with the wide step.
+    groups: [wgpu::BindGroup; 6],
     /// The sharp scene, for the copy onto the screen.
     scene_group: wgpu::BindGroup,
     /// pong, the blurred scene, for the mix over the sharp one.
@@ -41,8 +71,10 @@ pub(crate) struct SceneBlur {
     mix_pipeline: wgpu::RenderPipeline,
     layout: wgpu::BindGroupLayout,
     sampler: wgpu::Sampler,
-    /// The tap step along x and along y, and the strength of the blur.
-    params: [wgpu::Buffer; 3],
+    /// The tap step along x and along y, the mix, and the wide steps.
+    params: [wgpu::Buffer; 5],
+    /// The size of the screen, in pixels.
+    size: (u32, u32),
     format: wgpu::TextureFormat,
     targets: Targets,
 }
@@ -112,7 +144,7 @@ impl SceneBlur {
         let params = std::array::from_fn(|_| {
             device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some("scene blur params"),
-                size: std::mem::size_of::<[f32; 4]>() as u64,
+                size: std::mem::size_of::<Uniform>() as u64,
                 usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
                 mapped_at_creation: false,
             })
@@ -172,6 +204,7 @@ impl SceneBlur {
             layout,
             sampler,
             params,
+            size: (width, height),
             format,
             targets,
         };
@@ -185,7 +218,7 @@ impl SceneBlur {
         device: &wgpu::Device,
         layout: &wgpu::BindGroupLayout,
         sampler: &wgpu::Sampler,
-        params: &[wgpu::Buffer; 3],
+        params: &[wgpu::Buffer; 5],
         (width, height): (u32, u32),
         format: wgpu::TextureFormat,
     ) -> Targets {
@@ -238,6 +271,8 @@ impl SceneBlur {
                 group(&ping.1, 1),
                 group(&pong.1, 0),
                 group(&ping.1, 1),
+                group(&pong.1, 3),
+                group(&ping.1, 4),
             ],
             scene_group: group(&scene.1, 2),
             blurred_group: group(&pong.1, 2),
@@ -249,17 +284,25 @@ impl SceneBlur {
 
     /// Writes the tap steps for a `width` x `height` screen.
     fn write_params(&self, queue: &wgpu::Queue, (width, height): (u32, u32)) {
-        let x = [TAP_STEP / half(width) as f32, 0.0, 0.0, 0.0];
-        let y = [0.0, TAP_STEP / half(height) as f32, 0.0, 0.0];
-        queue.write_buffer(&self.params[0], 0, bytemuck::cast_slice(&x));
-        queue.write_buffer(&self.params[1], 0, bytemuck::cast_slice(&y));
+        for (step, [across, down]) in [(TAP_STEP, [0, 1]), (WIDE_STEP, [3, 4])] {
+            let x = [step / half(width) as f32, 0.0, 0.0, 0.0];
+            let y = [0.0, step / half(height) as f32, 0.0, 0.0];
+            queue.write_buffer(&self.params[across], 0, bytemuck::cast_slice(&x));
+            queue.write_buffer(&self.params[down], 0, bytemuck::cast_slice(&y));
+        }
     }
 
     /// Sets how much of the blurred picture shows over the sharp one, from
-    /// `0.0` (none) to `1.0` (all of it).
-    pub(crate) fn set_strength(&self, queue: &crate::frame_writes::FrameWrites, strength: f32) {
-        let values = [0.0, 0.0, strength.clamp(0.0, 1.0), 0.0];
-        queue.write_buffer(&self.params[2], 0, bytemuck::cast_slice(&values));
+    /// `0.0` (none) to `1.0` (all of it), and the glass pane it shows in;
+    /// without a pane it covers the screen.
+    pub(crate) fn set_mix(
+        &self,
+        queue: &crate::frame_writes::FrameWrites,
+        strength: f32,
+        pane: Option<GlassPane>,
+    ) {
+        let uniform = mix_uniform(strength, pane, self.size);
+        queue.write_buffer(&self.params[2], 0, bytemuck::cast_slice(&uniform));
     }
 
     /// Rebuilds the targets for a new window size.
@@ -272,6 +315,7 @@ impl SceneBlur {
             size,
             self.format,
         );
+        self.size = size;
         self.write_params(queue, size);
     }
 
@@ -280,7 +324,7 @@ impl SceneBlur {
         &self.targets.scene.1
     }
 
-    /// Blurs the scene: two rounds of a horizontal and a vertical pass.
+    /// Blurs the scene: three rounds of a horizontal and a vertical pass.
     pub(crate) fn blur(&self, encoder: &mut wgpu::CommandEncoder) {
         let targets = &self.targets;
         let steps = [
@@ -288,6 +332,8 @@ impl SceneBlur {
             (&targets.groups[1], &targets.pong.1),
             (&targets.groups[2], &targets.ping.1),
             (&targets.groups[3], &targets.pong.1),
+            (&targets.groups[4], &targets.ping.1),
+            (&targets.groups[5], &targets.pong.1),
         ];
         for (group, target) in steps {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -339,6 +385,23 @@ mod tests {
 
     /// The shader is only compiled on a GPU device; this parses and validates
     /// it without one.
+    #[test]
+    fn a_pane_reaches_the_shader_as_its_centre_and_half_size() {
+        let pane = GlassPane {
+            rect: [100.0, 50.0, 400.0, 200.0],
+            radius: 20.0,
+        };
+        let uniform = mix_uniform(2.0, Some(pane), (1280, 720));
+        assert_eq!(uniform[0][2], 1.0, "the strength is clamped");
+        assert_eq!(uniform[1], [300.0, 150.0, 200.0, 100.0]);
+        assert_eq!(uniform[2], [20.0, 1280.0, 720.0, 0.0]);
+        assert_eq!(
+            mix_uniform(0.5, None, (1280, 720))[2][0],
+            0.0,
+            "no pane: the whole screen"
+        );
+    }
+
     #[test]
     fn the_scene_blur_shader_is_valid_wgsl() {
         let module = naga::front::wgsl::parse_str(world_composite_shader!("scene_blur.wgsl"))
